@@ -318,6 +318,10 @@ exit 0
 TRIVIAL = "#!/bin/bash\nexit 0\n"
 
 CHANGELOG = (
+    "1.1.0→1.1.1：新增 /v1/responses 智能路由（auto 探测上游能力，不可用时桥接 Chat，Codex CLI 可直接接入）；"
+    "新增 AIMD 自适应 RPM 上限探测（默认关闭，连续成功逐步上探、429 快速回落）；"
+    "合入 Windows 托盘宿主源码与视频字段白名单补丁。"
+    "基线采用功能完整的 master 线（含韧性层、截断续写），非删功能的 v1.1.0 分支。"
     "1.0.27→1.0.28：控制台「导出 RawCapture 分析」一键出报告。"
     "把 tools/analyze_captures.py 的字段盘点逻辑移植进网关二进制（internal/web/capture_analysis.go），"
     "新增 GET /api/export/capture-analysis 端点：实时读取 data/raw_capture/*.json，"
