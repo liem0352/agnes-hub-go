@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        提之前先看一眼 [CONTRIBUTING.md](../blob/master/CONTRIBUTING.md) 的三条硬约束：
+        提之前先看一眼 [CONTRIBUTING.md](../../blob/master/CONTRIBUTING.md) 的三条硬约束：
         **零第三方依赖、单文件可执行、注释写为什么**。违反其中任何一条的建议大概率不会被接受。
 
   - type: textarea

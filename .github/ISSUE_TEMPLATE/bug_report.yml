@@ -11,7 +11,7 @@ body:
         2. 已在仓库 Issue 里搜过同样的问题
         3. **不要粘贴任何 API Key、管理员口令、完整请求体**。日志里的 key 请替换成 `sk-***`
 
-        安全问题请走 [SECURITY.md](../blob/master/SECURITY.md) 的私下渠道，不要开公开 Issue。
+        安全问题请走 [SECURITY.md](../../blob/master/SECURITY.md) 的私下渠道，不要开公开 Issue。
 
   - type: input
     id: version
