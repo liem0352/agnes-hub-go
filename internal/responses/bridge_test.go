@@ -201,6 +201,20 @@ func TestToChatRequestTools(t *testing.T) {
 	}
 }
 
+// TestToChatRequestNormalizesOffEffort 保证 Responses 客户端的 effort=off
+// 不会原样透传给只接受 none/档位/数字的上游。
+func TestToChatRequestNormalizesOffEffort(t *testing.T) {
+	body := map[string]any{
+		"model":     "agnes-3.0-flash",
+		"input":     []any{map[string]any{"role": "user", "content": "hi"}},
+		"reasoning": map[string]any{"effort": "off"},
+	}
+	got := ToChatRequest(body, "")
+	if got["reasoning_effort"] != "none" {
+		t.Errorf("reasoning_effort = %v, want none", got["reasoning_effort"])
+	}
+}
+
 // TestFromChatResponseText 验证普通文本响应转换。
 func TestFromChatResponseText(t *testing.T) {
 	raw := []byte(`{"id":"chatcmpl-123","object":"chat.completion","created":1700000000,"model":"agnes-3.0-flash","choices":[{"index":0,"message":{"role":"assistant","content":"Hi there"},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15,"prompt_tokens_details":{"cached_tokens":3}}}`)

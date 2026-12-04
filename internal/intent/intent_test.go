@@ -343,3 +343,36 @@ func TestSSEFromChat(t *testing.T) {
 		t.Errorf("最后一帧应为 [DONE]，实际 %q", last)
 	}
 }
+
+func TestNormalizeReasoningEffort(t *testing.T) {
+	body := map[string]any{
+		"reasoning_effort": "off",
+		"reasoning":        map[string]any{"effort": "OFF"},
+		"model":            "agnes-3.0-flash",
+	}
+	if !NormalizeReasoningEffort(body) {
+		t.Fatal("off 应被归一化")
+	}
+	if got := body["reasoning_effort"]; got != "none" {
+		t.Errorf("reasoning_effort = %v, want none", got)
+	}
+	reasoning, ok := body["reasoning"].(map[string]any)
+	if !ok {
+		t.Fatal("reasoning 结构被破坏")
+	}
+	if got := reasoning["effort"]; got != "none" {
+		t.Errorf("reasoning.effort = %v, want none", got)
+	}
+	if got := body["model"]; got != "agnes-3.0-flash" {
+		t.Errorf("无关字段被改动：%v", got)
+	}
+
+	valid := map[string]any{"reasoning_effort": "high"}
+	if NormalizeReasoningEffort(valid) {
+		t.Error("合法档位不应被改写")
+	}
+	numeric := map[string]any{"reasoning_effort": 0.5}
+	if NormalizeReasoningEffort(numeric) {
+		t.Error("数字档位不应被改写")
+	}
+}

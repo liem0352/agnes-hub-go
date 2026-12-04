@@ -150,7 +150,7 @@ func ToChatRequest(body map[string]any, model string) map[string]any {
 
 	// reasoning.effort：以 Chat 原生字段透传，并仅在无显式 max_tokens 时给提示。
 	if effort := reasoningEffort(body["reasoning"]); effort != "" {
-		out["reasoning_effort"] = effort
+		out["reasoning_effort"] = normalizeEffortValue(effort)
 		if _, hasMax := out["max_tokens"]; !hasMax {
 			if hint := effortTokenHint(effort); hint > 0 {
 				out["max_tokens"] = hint
@@ -361,6 +361,16 @@ func reasoningEffort(v any) string {
 		return str(reasoning["effort"])
 	}
 	return ""
+}
+
+// normalizeEffortValue 把 Responses 侧常见的 effort 别名翻译成上游接受的值。
+// 上游只接受 none/minimal/low/medium/high/xhigh/max 或数字；"off" 会被 400 拒绝。
+func normalizeEffortValue(effort string) string {
+	switch strings.ToLower(strings.TrimSpace(effort)) {
+	case "off", "disable", "disabled", "false", "no":
+		return "none"
+	}
+	return effort
 }
 
 // effortTokenHint 给出 effort 对应的保守 max_tokens 提示。

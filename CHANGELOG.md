@@ -15,6 +15,7 @@
 ### Fixed
 
 - Linux 资产名与自更新匹配规则不一致：`baipiao-hub-linux-*` 不含 `agnes-hub-go` 前缀，导致 Linux / 飞牛端自更新永远返回 `no suitable asset`，只有 Windows 能升级。资产名统一为 `agnes-hub-go-linux-*`
+- 兼容客户端发送 `reasoning_effort: "off"` / `reasoning.effort: "off"`：网关在转发前归一化为上游接受的 `none`，避免 WorkBuddy 等接入方因旧别名被上游 Pydantic 校验 400 拒绝；合法档位与数字原样透传
 
 ### Changed
 

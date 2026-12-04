@@ -646,6 +646,13 @@ func (s *Server) handleTextish(w http.ResponseWriter, r *http.Request, path stri
 	if settings.RawCaptureEnabled {
 		s.Store.CaptureRawRequest(rawBody)
 	}
+	// 兼容客户端的 reasoning_effort="off" 等旧别名：上游只认 none / 档位 / 数字，
+	// 不改会在转发前就被上游 400 拒绝。raw capture 保留的是改写前的原始请求。
+	if intent.NormalizeReasoningEffort(body) {
+		if buf, err := json.Marshal(body); err == nil {
+			rawBody = buf
+		}
+	}
 	requested := strings.TrimSpace(asStr(body["model"]))
 	wantsStream := truthy(body["stream"])
 

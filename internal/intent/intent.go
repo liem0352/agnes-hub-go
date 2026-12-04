@@ -801,6 +801,35 @@ func VideoContent(model string, job map[string]any, videoURL string) string {
 	return strings.Join(lines, "\n")
 }
 
+// NormalizeReasoningEffort 把客户端常见的 reasoning_effort 别名翻译成 agnes 上游接受的值。
+//
+// 上游校验只接受 none/minimal/low/medium/high/xhigh/max 或数字；WorkBuddy 等客户端
+// 会按 OpenAI 旧习惯发 "off"，直接透传会被上游 Pydantic 拒绝，整条请求失败。
+// 同时兼容嵌套的 reasoning.effort，Responses 桥接后的请求也不会漏掉。
+func NormalizeReasoningEffort(body map[string]any) bool {
+	if body == nil {
+		return false
+	}
+	changed := false
+	norm := func(v any) any {
+		switch strings.ToLower(strings.TrimSpace(asString(v))) {
+		case "off", "disable", "disabled", "false", "no":
+			changed = true
+			return "none"
+		}
+		return v
+	}
+	if v, ok := body["reasoning_effort"]; ok {
+		body["reasoning_effort"] = norm(v)
+	}
+	if reasoning, ok := body["reasoning"].(map[string]any); ok {
+		if v, ok := reasoning["effort"]; ok {
+			reasoning["effort"] = norm(v)
+		}
+	}
+	return changed
+}
+
 // SSEFromChat 把非流式 chat 结果合成 SSE 分片：客户端要 stream=true 时也能拿到完整内容。
 func SSEFromChat(envelope map[string]any) [][]byte {
 	content := ""
