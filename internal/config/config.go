@@ -105,11 +105,11 @@ var RegionModes = []string{"cn_only", "com_only", "cn_first", "com_first", "rand
 
 // RegionLabel 是各模式的展示名（控制台 / 日志用）。
 var RegionLabel = map[string]string{
-	"cn_only":  "仅国内",
-	"com_only": "仅国际",
-	"cn_first": "国内优先",
+	"cn_only":   "仅国内",
+	"com_only":  "仅国际",
+	"cn_first":  "国内优先",
 	"com_first": "国际优先",
-	"random":   "随机选择",
+	"random":    "随机选择",
 }
 
 // SiteCN / SiteCom 是官方双站点的标识。
@@ -232,30 +232,30 @@ type AccountStats struct {
 
 // Account 是一个上游账号。运行期状态全部放在 hub 里，这里只留需要落盘的字段。
 type Account struct {
-	ID                  string             `json:"id"`
-	Name                string             `json:"name"`
-	APIKey              string             `json:"api_key"`
-	BaseURL             string             `json:"base_url"`
-	AccessType          string             `json:"access_type"`
-	Enabled             bool               `json:"enabled"`
-	Group               string             `json:"group,omitempty"`
-	ClassesEnabled      []string           `json:"classes_enabled"`
-	ModelManifest       ModelManifest      `json:"model_manifest"`
-	RPMOverrides        map[string]float64 `json:"rpm_overrides"`
-	MaxConcurrency      int                `json:"max_concurrency"`
-	LearnedFactor       float64            `json:"learned_factor"`
-	PoolFactors         map[string]float64 `json:"pool_factors,omitempty"` // (账号 × 池) 二维校准系数
-	LastRateLimited     float64            `json:"last_rate_limited_at"`
-	CreatedAt           float64            `json:"created_at"`
-	Stats               AccountStats       `json:"stats"`
+	ID              string             `json:"id"`
+	Name            string             `json:"name"`
+	APIKey          string             `json:"api_key"`
+	BaseURL         string             `json:"base_url"`
+	AccessType      string             `json:"access_type"`
+	Enabled         bool               `json:"enabled"`
+	Group           string             `json:"group,omitempty"`
+	ClassesEnabled  []string           `json:"classes_enabled"`
+	ModelManifest   ModelManifest      `json:"model_manifest"`
+	RPMOverrides    map[string]float64 `json:"rpm_overrides"`
+	MaxConcurrency  int                `json:"max_concurrency"`
+	LearnedFactor   float64            `json:"learned_factor"`
+	PoolFactors     map[string]float64 `json:"pool_factors,omitempty"` // (账号 × 池) 二维校准系数
+	LastRateLimited float64            `json:"last_rate_limited_at"`
+	CreatedAt       float64            `json:"created_at"`
+	Stats           AccountStats       `json:"stats"`
 	// DefaultModel 是该账号的「兜底模型」：当下游传入的模型不在本账号 Manifest 时，
 	// 网关会用这个模型名发请求。留空则退回全局 auto 选择。
-	DefaultModel        string             `json:"default_model,omitempty"`
+	DefaultModel string `json:"default_model,omitempty"`
 	// ConsecutiveFailures 连续失败计数（跨会话保留），用于长期健康追踪。
-	ConsecutiveFailures int                `json:"consecutive_failures"`
+	ConsecutiveFailures int `json:"consecutive_failures"`
 	// Priority 调用优先级（数字越大越优先）。同优先级内按「首选区域 → 预计等待 → 在途」排序。
 	// 默认 0。用于手动把某些账号顶到前面（例如更稳的渠道、或想优先吃满的账号）。
-	Priority            int                `json:"priority"`
+	Priority int `json:"priority"`
 
 	// ---- 每日用量预算（长尺度限流，与 RPM 节拍正交）----
 	//
@@ -287,10 +287,10 @@ type DownstreamKey struct {
 	UsedTotal     int64    `json:"used_total"`
 	UsedToday     int64    `json:"used_today"`
 	// 令牌（token）用量统计：UsedTokensToday 按天滚动，UsedTokensTotal 累计。
-	UsedTokensTotal int64  `json:"used_tokens_total"`
-	UsedTokensToday int64  `json:"used_tokens_today"`
-	UsedDate      string   `json:"used_date"`
-	CreatedAt     float64  `json:"created_at"`
+	UsedTokensTotal int64   `json:"used_tokens_total"`
+	UsedTokensToday int64   `json:"used_tokens_today"`
+	UsedDate        string  `json:"used_date"`
+	CreatedAt       float64 `json:"created_at"`
 }
 
 // Binding 是「任务 → 账号」的粘性绑定。
@@ -313,20 +313,20 @@ type VideoJob struct {
 
 // ImageJob 是图片任务映射（下游 request_id → 上游 image_id + 产出 URL + 承载账号）。
 type ImageJob struct {
-	JobID     string  `json:"job_id"`
-	ImageID   string  `json:"image_id"`
-	Model     string  `json:"model"`
-	AccountID string  `json:"account_id"`
-	URL       string  `json:"url,omitempty"`
-	RevisedURL string `json:"revised_url,omitempty"`
-	Size      string  `json:"size,omitempty"`
-	Quality   string  `json:"quality,omitempty"`
-	Style     string  `json:"style,omitempty"`
-	Prompt    string  `json:"prompt"`
-	Status    string  `json:"status"`
-	Error     string  `json:"error,omitempty"`
-	CreatedAt float64 `json:"created_at"`
-	RequestID string  `json:"request_id"`
+	JobID      string  `json:"job_id"`
+	ImageID    string  `json:"image_id"`
+	Model      string  `json:"model"`
+	AccountID  string  `json:"account_id"`
+	URL        string  `json:"url,omitempty"`
+	RevisedURL string  `json:"revised_url,omitempty"`
+	Size       string  `json:"size,omitempty"`
+	Quality    string  `json:"quality,omitempty"`
+	Style      string  `json:"style,omitempty"`
+	Prompt     string  `json:"prompt"`
+	Status     string  `json:"status"`
+	Error      string  `json:"error,omitempty"`
+	CreatedAt  float64 `json:"created_at"`
+	RequestID  string  `json:"request_id"`
 }
 
 // ChatLog 是聊天对话记录（用户问题 + 助手回复），持久化于 chat_logs.json。
@@ -352,22 +352,22 @@ type AutoIntentSettings struct {
 
 // Settings 是全局设置。
 type Settings struct {
-	AdminPasswordHash    string             `json:"admin_password_hash"`
-	AdminPasswordSalt    string             `json:"admin_password_salt"`
-	MustChangePassword   bool               `json:"must_change_password"`
-	SafetyFactor         float64            `json:"safety_factor"`
-	PacingWindowSec      float64            `json:"pacing_window_sec"`
-	CalibrationEnabled   bool               `json:"calibration_enabled"`
-	PenaltyCooldownSec   float64            `json:"penalty_cooldown_sec"`
-	PenaltyFactor        float64            `json:"penalty_factor"`
-	MinLearnedFactor     float64            `json:"min_learned_factor"`
-	RecoverAfterSec      float64            `json:"recover_after_sec"`
-	RecoverSuccesses     int                `json:"recover_successes"`
-	QueueMaxWaitMS       int                `json:"queue_max_wait_ms"`
-	QueueMaxSize         int                `json:"queue_max_size"`
-	KeepaliveMS          int                `json:"keepalive_interval_ms"`
-	AffinityMode         string             `json:"affinity_mode"`
-	DefaultImageTier     string             `json:"default_image_tier"`
+	AdminPasswordHash  string  `json:"admin_password_hash"`
+	AdminPasswordSalt  string  `json:"admin_password_salt"`
+	MustChangePassword bool    `json:"must_change_password"`
+	SafetyFactor       float64 `json:"safety_factor"`
+	PacingWindowSec    float64 `json:"pacing_window_sec"`
+	CalibrationEnabled bool    `json:"calibration_enabled"`
+	PenaltyCooldownSec float64 `json:"penalty_cooldown_sec"`
+	PenaltyFactor      float64 `json:"penalty_factor"`
+	MinLearnedFactor   float64 `json:"min_learned_factor"`
+	RecoverAfterSec    float64 `json:"recover_after_sec"`
+	RecoverSuccesses   int     `json:"recover_successes"`
+	QueueMaxWaitMS     int     `json:"queue_max_wait_ms"`
+	QueueMaxSize       int     `json:"queue_max_size"`
+	KeepaliveMS        int     `json:"keepalive_interval_ms"`
+	AffinityMode       string  `json:"affinity_mode"`
+	DefaultImageTier   string  `json:"default_image_tier"`
 	// RegionPriority 站点优先级：cn_first（国内优先）/ com_first（国际优先）/
 	// cn_only（仅国内）/ com_only（仅国际）/ random（随机选择）。
 	// cn_first / com_first / random 模式下，401/403 凭据被拒时自动切换到另一官方
@@ -397,14 +397,14 @@ type Settings struct {
 	RequestTimeoutMS     int                `json:"request_timeout_ms"` // 单个上游请求超时（ms），0=无限（不推荐）
 	// FreeTextRPM 是 agnes 免费档（access_type=free）文本池的标称 RPM，改为可配置项。
 	// 默认 10；填 0 或留空则回退默认值。per-account 的 rpm_overrides 仍然优先。
-	FreeTextRPM          float64 `json:"free_text_rpm"`
+	FreeTextRPM float64 `json:"free_text_rpm"`
 	// StreamIdleTimeoutMS 是流式（SSE）响应的「空闲看门狗」超时（ms）：
 	// 只要上游还在持续吐字节，计时就随数据重置，整条流不限时长；
 	// 仅当连续超过该时长【没有任何新字节】时才判定为卡死并断开。
 	// 非流式请求仍用 RequestTimeoutMS 的整请求墙钟超时，二者互不影响。
 	// 默认 600000（10min）；填 0/负 由 newStreamWatchdog 兜底为 60s。慢推理模型必须给足，
 	// 否则网关会在「上游思考 >阈值秒才吐首 token」时把流掐断（2026-10-12 实证卡死根因）。
-	StreamIdleTimeoutMS int    `json:"stream_idle_timeout_ms"`
+	StreamIdleTimeoutMS int `json:"stream_idle_timeout_ms"`
 	// UsageLogMaxLines 是 usage.jsonl 保留的最大行数（按最近 N 行滚动截断，
 	// 防止长期挂机把磁盘写满）。默认 20000；填 0 表示不限。
 	UsageLogMaxLines int `json:"usage_log_max_lines"`
@@ -483,12 +483,46 @@ type Settings struct {
 	//   - "balanced" 不做偏好，纯按 priority→区域→投影等待→在途 排（与旧行为一致）。
 	// 无论哪种，「预算耗尽 → 当天自动从候选池剔除、次日自动回池」的不变量都成立。
 	RoutingMode string `json:"routing_mode"`
+	// ResponsesMode 决定 /v1/responses 端点的路由模式（Responses API 兼容层）。
+	// 合法取值见 ResponsesModes，语义如下：
+	//   - "auto"（默认）自动探测上游 /responses 是否可用：可用则原样透传（保留
+	//     reasoning / function_call / 增量事件等原生语义），不可用则走 Responses→Chat
+	//     →Responses 协议转换（桥接），兼顾兼容性与原生能力，适合绝大多数场景；
+	//   - "passthrough" 强制透传：始终原样打上游 /responses，不做可用性探测，也不做
+	//     协议转换。适合明确知道上游支持 /responses、且需要完整原生语义的场景；
+	//     若上游实际不支持，请求将直接失败（不会自动降级）。
+	//   - "bridge" 强制转换：始终走 Responses→Chat→Responses 协议转换，永不使用上游
+	//     /responses。适合上游 /responses 实现有缺陷、或需要统一走 Chat 链路（复用
+	//     账号池 / 重试 / 限流 / 内容审查）的场景；代价是丢失上游原生 Responses 的
+	//     部分高级事件字段。
+	ResponsesMode string `json:"responses_mode,omitempty"`
+	// ResponsesProbeTTLMin 是 "auto" 模式下探测结果（上游 /responses 是否可用）的缓存
+	// 分钟数，默认 60。命中缓存期间不再重复探测，降低额外开销；缓存过期后下一次请求
+	// 重新探测。填 0 表示每次请求都重新探测（不推荐，会显著增加上游负担），负数由
+	// normalizeSettings 兜底为默认值。仅对 "auto" 模式生效。
+	ResponsesProbeTTLMin int    `json:"responses_probe_ttl_min"`
 	ChatPasswordHash     string `json:"chat_password_hash,omitempty"`
 	ChatPasswordSalt     string `json:"chat_password_salt,omitempty"`
 }
 
 // RoutingModes 是 RoutingMode 的合法取值。
 var RoutingModes = []string{"rate_first", "budget_first", "balanced"}
+
+// ResponsesModes 是 ResponsesMode（/v1/responses 路由模式）的合法取值：
+//   - auto         自动探测上游 /responses 可用性，可用透传、不可用桥接（默认）
+//   - passthrough  强制透传，原样打上游 /responses，跳过探测与协议转换
+//   - bridge       强制走 Responses→Chat→Responses 协议转换，永不用上游 /responses
+var ResponsesModes = []string{"auto", "passthrough", "bridge"}
+
+// IsValidResponsesMode 校验 /v1/responses 路由模式取值是否合法。
+func IsValidResponsesMode(mode string) bool {
+	for _, m := range ResponsesModes {
+		if m == mode {
+			return true
+		}
+	}
+	return false
+}
 
 // DefaultSettings 返回出厂设置。
 func DefaultSettings() Settings {
@@ -527,28 +561,28 @@ func DefaultSettings() Settings {
 			Image: []string{"agnes-image-2.5-flash", "agnes-image-2.1-flash"},
 			Video: []string{"agnes-video-2.5-flash", "agnes-video-2.5", "agnes-video-v2.0"},
 		},
-		RetryMax:            3,
-		RetryBaseBackoffMS:  500,
-		RetryMaxBackoffMS:   8000,
-		ImageConcurrency:    4,
-		VideoMaxInFlight:    2,
-		BreakerReviveSec:    1800,
-		VideoPollPath:       "/agnesapi",
-		VideoPollWithModel:  true,
-		VideoPollIntervalMS: 10000,
-		LogRetentionDays:    7,
-		SessionTTLHours:     72,
-		ProbeModel:          "agnes-2.5-flash",
-		OptimizationMode:    "concurrent_batch",
-		ImageRecordRetention: 30,
-		ImageMaxCapacity:    500,
-		VideoMaxCapacity:    200,
-		RegionPriority:      "cn_first",
-		RequestTimeoutMS:    30000, // 默认 30s 上游请求超时
-		FreeTextRPM:         10,    // agnes 免费档文本池标称 RPM（可配置）
-		StreamIdleTimeoutMS: 600000, // 流式空闲看门狗：连续 10min 无新字节才断开（2026-10-12 由 60s 上调——推理模型难任务思考常 >90s，60s 会在中途把流掐断致客户端卡死）
-		UsageLogMaxLines:    20000,  // usage.jsonl 滚动保留最大行数
-		UsageRequestLogBytes: 512,   // 日志「用户完整请求」保留字节上限
+		RetryMax:              3,
+		RetryBaseBackoffMS:    500,
+		RetryMaxBackoffMS:     8000,
+		ImageConcurrency:      4,
+		VideoMaxInFlight:      2,
+		BreakerReviveSec:      1800,
+		VideoPollPath:         "/agnesapi",
+		VideoPollWithModel:    true,
+		VideoPollIntervalMS:   10000,
+		LogRetentionDays:      7,
+		SessionTTLHours:       72,
+		ProbeModel:            "agnes-2.5-flash",
+		OptimizationMode:      "concurrent_batch",
+		ImageRecordRetention:  30,
+		ImageMaxCapacity:      500,
+		VideoMaxCapacity:      200,
+		RegionPriority:        "cn_first",
+		RequestTimeoutMS:      30000,  // 默认 30s 上游请求超时
+		FreeTextRPM:           10,     // agnes 免费档文本池标称 RPM（可配置）
+		StreamIdleTimeoutMS:   600000, // 流式空闲看门狗：连续 10min 无新字节才断开（2026-10-12 由 60s 上调——推理模型难任务思考常 >90s，60s 会在中途把流掐断致客户端卡死）
+		UsageLogMaxLines:      20000,  // usage.jsonl 滚动保留最大行数
+		UsageRequestLogBytes:  512,    // 日志「用户完整请求」保留字节上限
 		RateLimitRetryMax:     6,      // 429 网关内部自动重试次数上限（换账号+重新排队）
 		RateLimitWaitBudgetMS: 180000, // 429 内部重试总等待预算 3 分钟，超时才透传
 		// MAX_TOKENS 截断自动续写：默认 2 轮（截断不再打断客户端任务）。
@@ -566,6 +600,9 @@ func DefaultSettings() Settings {
 		// 混挂「用量型（CF 有日预算）」与「速率型（agnles 无天花板）」时：agnles 扛主力、
 		// CF 兜底且烧光自动出局。这是最稳的挂机默认。
 		RoutingMode: "rate_first",
+		// /v1/responses 默认自动探测上游可用性（可用透传、不可用桥接），探测结果缓存 60min。
+		ResponsesMode:        "auto",
+		ResponsesProbeTTLMin: 60,
 	}
 }
 
@@ -584,20 +621,20 @@ func DefaultSettings() Settings {
 
 // ScenarioPreset 是一个情景的参数包。
 type ScenarioPreset struct {
-	Name        string   `json:"name"`
-	Desc        string   `json:"desc"`
-	Safety      float64  `json:"safety_factor"`
-	FreeTextRPM float64  `json:"free_text_rpm"`
-	RetryMax    int      `json:"retry_max"`
-	RetryBaseMS int      `json:"retry_base_backoff_ms"`
-	RetryCapMS  int      `json:"retry_max_backoff_ms"`
-	QueueSize   int      `json:"queue_max_size"`
-	QueueWaitMS int      `json:"queue_max_wait_ms"`
-	ImageConc   int      `json:"image_concurrency"`
-	VideoInFlt  int      `json:"video_max_inflight"`
-	StreamIdle  int      `json:"stream_idle_timeout_ms"`
-	TwoLevel    bool     `json:"text_two_level_queue"`
-	Region      string   `json:"region_priority"`
+	Name        string  `json:"name"`
+	Desc        string  `json:"desc"`
+	Safety      float64 `json:"safety_factor"`
+	FreeTextRPM float64 `json:"free_text_rpm"`
+	RetryMax    int     `json:"retry_max"`
+	RetryBaseMS int     `json:"retry_base_backoff_ms"`
+	RetryCapMS  int     `json:"retry_max_backoff_ms"`
+	QueueSize   int     `json:"queue_max_size"`
+	QueueWaitMS int     `json:"queue_max_wait_ms"`
+	ImageConc   int     `json:"image_concurrency"`
+	VideoInFlt  int     `json:"video_max_inflight"`
+	StreamIdle  int     `json:"stream_idle_timeout_ms"`
+	TwoLevel    bool    `json:"text_two_level_queue"`
+	Region      string  `json:"region_priority"`
 	// 429 网关内自动重试预算（随情景走）：挂机批量/写代码更高更久（多等少错、不中断任务），
 	// 交互场景更短（快失败快切号），生图保守（非幂等、防重复扣费）。
 	// RateLimitRetryMax=0 表示沿用该情景 RetryMax；RateLimitWaitBudget=0 表示不限等待预算。
@@ -988,6 +1025,14 @@ func normalizeSettings(v *Settings) {
 	if !IsValidRegionPriority(v.RegionPriority) {
 		v.RegionPriority = d.RegionPriority
 	}
+	// Responses 路由模式：旧配置缺该字段、或写入了非法取值时归到默认的「自动探测」。
+	if !IsValidResponsesMode(v.ResponsesMode) {
+		v.ResponsesMode = d.ResponsesMode
+	}
+	// 探测缓存分钟数：0 有语义（每次请求都重新探测），只对负数兜底，避免填错负数。
+	if v.ResponsesProbeTTLMin < 0 {
+		v.ResponsesProbeTTLMin = d.ResponsesProbeTTLMin
+	}
 	// 情景模式：旧配置缺该字段时归到 default（不改任何旋钮，仅记录名）。
 	if v.Scenario == "" {
 		v.Scenario = "default"
@@ -1015,6 +1060,7 @@ func asString(v any) string {
 		return fmt.Sprintf("%v", t)
 	}
 }
+
 //
 // model_manifest 的语义：**缺失（nil）→ 用默认清单补齐**（视为「还没声明」）；
 // **非 nil 的空切片 → 保留为空**（视为「明示不支持该模态」）。

@@ -149,6 +149,8 @@ var (
 		"height", "width", "num_frames", "frame_rate", "duration", "seed",
 		"negative_prompt", "resolution", "ratio", "image", "images", "image_url",
 		"first_frame_image", "last_frame_image",
+		// 补丁：Agnes 平台视频 API 实际使用的字段（缺失导致上游 400 "mode is required"）
+		"mode", "seconds", "size", "aspect_ratio", "first_frame", "last_frame",
 	}
 	// 这些键即便不在白名单里也不算「被丢弃」——它们是 chat 形态的固有字段
 	ignorableKeys = map[string]bool{

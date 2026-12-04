@@ -2,8 +2,8 @@ package web
 
 import (
 	"context"
-	_ "embed"
 	"crypto/rand"
+	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -1100,19 +1100,19 @@ func (s *Server) apiListScenarios(w http.ResponseWriter, r *http.Request) {
 		profile := s.Hub.LoadProfile()
 		recommended, reason := config.RecommendScenario(profile)
 		recommend = map[string]any{
-			"name":   recommended.Name,
-			"reason": reason,
-			"profile": profile,
+			"name":     recommended.Name,
+			"reason":   reason,
+			"profile":  profile,
 			"describe": describeLoadProfile(profile),
 		}
 	}
 	writeJSON(w, 200, map[string]any{
-		"current": current.Scenario,
-		"auto_scenario": current.AutoScenario,
-		"rate_limit_retry_max": current.RateLimitRetryMax,
+		"current":                   current.Scenario,
+		"auto_scenario":             current.AutoScenario,
+		"rate_limit_retry_max":      current.RateLimitRetryMax,
 		"rate_limit_wait_budget_ms": current.RateLimitWaitBudgetMS,
-		"scenarios": config.ScenarioPresets(),
-		"recommend": recommend,
+		"scenarios":                 config.ScenarioPresets(),
+		"recommend":                 recommend,
 	}, nil)
 }
 
@@ -1214,6 +1214,9 @@ func applySettings(st *config.Settings, p map[string]any) {
 	i("keepalive_interval_ms", &st.KeepaliveMS)
 	s2("affinity_mode", &st.AffinityMode)
 	s2("region_priority", &st.RegionPriority)
+	// /v1/responses 路由模式与探测缓存（分钟）：非法模式在 Reload 归一化时回落 auto。
+	s2("responses_mode", &st.ResponsesMode)
+	i("responses_probe_ttl_min", &st.ResponsesProbeTTLMin)
 	i("request_timeout_ms", &st.RequestTimeoutMS)
 	s2("default_image_tier", &st.DefaultImageTier)
 	s2("optimization_mode", &st.OptimizationMode)
@@ -1898,9 +1901,9 @@ func (s *Server) handleChatProxy(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	select {
-		case out := <-ch:
-			s.finishChatStream(w, out.result, out.err, decision, opts)
-			return
+	case out := <-ch:
+		s.finishChatStream(w, out.result, out.err, decision, opts)
+		return
 	case <-time.After(time.Duration(settings.KeepaliveMS) * time.Millisecond):
 	}
 

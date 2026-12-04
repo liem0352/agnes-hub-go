@@ -128,6 +128,35 @@ Model      agnes-auto
 | `POST /v1/intent/preview` | **干跑**：只判模态、不调上游、不消耗配额 |
 | `GET /healthz` | 健康检查 |
 
+### `/v1/responses` 路由模式
+
+网关对 `POST /v1/responses` 提供三种路由模式，由控制台「路由与重试」区域的
+「Responses 路由模式」与「探测缓存（分钟）」控制（对应配置项 `responses_mode`
+和 `responses_probe_ttl_min`），保存后立即生效、无需重启。
+
+| 模式（`responses_mode`） | 行为 | 适用场景 |
+| --- | --- | --- |
+| `auto`（默认） | 先探测上游 `/responses` 是否可用，可用则原样透传、不可用则走 Responses→Chat→Responses 协议转换 | 绝大多数场景；既能用上游原生 Responses 语义，又能兼容不支持该端点的上游 |
+| `passthrough` | 强制原样透传，跳过可用性探测和协议转换 | 明确知道上游支持 `/responses`、需要完整原生语义（reasoning / function_call / 增量事件）；上游实际不支持时请求直接失败，不会自动降级 |
+| `bridge` | 强制走 Responses→Chat→Responses 协议转换，永不使用上游 `/responses` | 上游 `/responses` 实现有缺陷，或需要统一复用网关的 Chat 链路（账号池、重试、限流、内容审查）；代价是丢失上游原生 Responses 的部分高级事件字段 |
+
+探测机制（`auto` 模式）：网关用一次轻量请求判断上游 `/responses` 是否可用，结果按
+`responses_probe_ttl_min` 缓存（默认 60 分钟），命中缓存期间不再重复探测，缓存过期后
+下一次请求重新探测。该值填 `0` 表示每次请求都重新探测（不推荐，会显著增加上游负担），
+负数会自动回落默认值。`passthrough` / `bridge` 模式不发起探测，该配置项对二者无效。
+
+Codex CLI 接入示例（`~/.codex/config.toml`，把 Base URL 指向本网关的 `/v1`）：
+
+```toml
+model_provider = "agnes-hub"
+
+[model_providers.agnes-hub]
+name = "agnes-hub"
+base_url = "http://127.0.0.1:4142/v1"
+env_key = "AGNES_HUB_API_KEY"   # 控制台「密钥」Tab 签发的 sk-agnes-xxxx
+wire_api = "responses"          # 走网关 /v1/responses，由上表的路由模式决定透传还是转换
+```
+
 ---
 
 ## 4. 多账号调配：按模态分工

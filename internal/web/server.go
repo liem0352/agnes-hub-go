@@ -26,6 +26,7 @@ import (
 	"agneshub/internal/intent"
 	"agneshub/internal/pool"
 	"agneshub/internal/relay"
+	"agneshub/internal/responses"
 	"agneshub/internal/updater"
 )
 
@@ -42,12 +43,15 @@ type Server struct {
 	// intentCache 缓存 auto 路径的意图判定（body 哈希 + 规则指纹 → 结论）。
 	// 仅 handleTextish 命中 auto 模型时读写；显式模型名、媒体端点均不走。
 	intentCache *intent.Cache
+	// responsesProbe 缓存上游 /responses 端点的可用性探测结果（按站点+模型）。
+	// 仅 /v1/responses 的 auto 模式使用；nil 表示不缓存（每次都探测）。
+	responsesProbe *responsesProbeCache
 }
 
 // New 构造服务。
 func New(store *config.Store, h *hub.Hub, client *http.Client) *Server {
 	s := &Server{Store: store, Hub: h, Client: client, mux: http.NewServeMux(), rules: intent.DefaultRules(),
-		intentCache: intent.NewCache(0, 0)}
+		intentCache: intent.NewCache(0, 0), responsesProbe: newResponsesProbeCache()}
 	s.routes()
 	return s
 }
@@ -125,9 +129,8 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /v1/chat/completions", func(w http.ResponseWriter, r *http.Request) {
 		s.handleTextish(w, r, "/v1/chat/completions")
 	})
-	m.HandleFunc("POST /v1/responses", func(w http.ResponseWriter, r *http.Request) {
-		s.handleTextish(w, r, "/v1/responses")
-	})
+	// /v1/responses 走智能入口：auto 探测上游能力，不可用时桥接到 Chat Completions。
+	m.HandleFunc("POST /v1/responses", s.handleResponses)
 	m.HandleFunc("POST /v1/messages", func(w http.ResponseWriter, r *http.Request) {
 		s.handleTextish(w, r, "/v1/messages")
 	})
@@ -369,16 +372,16 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	// last_success_age_ms 很大 → 虽然进程活着，但所有账号都在熔断，实际不可用）。
 	lastSuccessAgeMS := s.Hub.LastSuccessAgeMS()
 	writeJSON(w, 200, map[string]any{
-		"ok":                 true,
-		"accounts":           enabled,
-		"uptime_sec":         int(time.Since(s.Hub.Metrics.StartedAt).Seconds()),
-		"version":            ver,
-		"available_accounts": enabled,
-		"queue_depth":        s.Hub.QueueDepth(),
-		"breaker_open":       s.Hub.BreakerOpenCount(),
-		"last_success_age_ms": lastSuccessAgeMS,
+		"ok":                        true,
+		"accounts":                  enabled,
+		"uptime_sec":                int(time.Since(s.Hub.Metrics.StartedAt).Seconds()),
+		"version":                   ver,
+		"available_accounts":        enabled,
+		"queue_depth":               s.Hub.QueueDepth(),
+		"breaker_open":              s.Hub.BreakerOpenCount(),
+		"last_success_age_ms":       lastSuccessAgeMS,
 		"upstream_429_rate_per_min": s.Hub.Upstream429RatePerMin(),
-		"panics_total":       s.Hub.PanicsTotal(),
+		"panics_total":              s.Hub.PanicsTotal(),
 		// 「请求到网关了吗？」的第一现场。请求从进来（这里计数）到真正进入 relay
 		// （那里的 requests_total / 到达密度）之间有一段原本完全不可见的窗口：
 		// 读请求体、JSON 解析、意图判定。pending 持续不为 0 说明卡在这段里，
@@ -453,20 +456,20 @@ func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	// 每账号 gauge：冷却剩余秒数、连续失败数
 	type acctGauge struct {
-		id                   string
-		name                 string
-		enabled              bool
-		penaltyRemainingSec  float64
-		consecutiveFailures  int
+		id                  string
+		name                string
+		enabled             bool
+		penaltyRemainingSec float64
+		consecutiveFailures int
 	}
 	var gauges []acctGauge
 	for _, a := range s.Store.AccountsSnapshot() {
 		gauges = append(gauges, acctGauge{
-			id:                    a.ID,
-			name:                  a.Name,
-			enabled:               a.Enabled,
-			penaltyRemainingSec:   h.PenaltyRemaining(a.ID).Seconds(),
-			consecutiveFailures:   a.ConsecutiveFailures,
+			id:                  a.ID,
+			name:                a.Name,
+			enabled:             a.Enabled,
+			penaltyRemainingSec: h.PenaltyRemaining(a.ID).Seconds(),
+			consecutiveFailures: a.ConsecutiveFailures,
 		})
 	}
 
@@ -1256,7 +1259,11 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request, item *config.Down
 			return
 		}
 		raw := result.ReadAll()
+		bridge := isResponsesBridge(r.Context())
 		if result.Status < 400 {
+			// 计费/预算/日志一律用【上游原始 chat 响应】统计：
+			// 回译后的 Responses 对象字段名不同（input_tokens vs prompt_tokens），
+			// 若拿回译结果去算 usage 会全部归零，导致下游 Key 白嫖。
 			s.Store.ChargeKey(item.Key, extractUsage(raw))
 			// 用量型账号（如 CF）把本次消耗记账到日预算，烧光自动出局（次日回池）。
 			if s.Hub != nil && result.Account != nil {
@@ -1265,6 +1272,10 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request, item *config.Down
 			s.logUsageFull(item, decision, opts.PoolClass, opts.Path, false, result.Account, result.WaitMS, result.Attempts, decision.Prompt.Text)
 		} else {
 			s.logUsageError(item, decision, opts.PoolClass, opts.Path, false, result.Account, result.WaitMS, result.Attempts, decision.Prompt.Text, result.Status, string(raw))
+		}
+		// Responses 桥接：在计费之后再回译，响应外形变成 Responses 对象。
+		if bridge && result.Status < 400 {
+			raw = responses.FromChatResponse(raw, result.ModelUsed)
 		}
 		headers := passthroughHeaders(result.Header)
 		for k, v := range decision.Headers() {
@@ -1320,7 +1331,7 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request, item *config.Down
 
 	select {
 	case out := <-ch:
-		s.finishStream(w, item, out.result, out.err, decision, opts, true)
+		s.finishStream(w, item, out.result, out.err, decision, opts, true, isResponsesBridge(ctx))
 		return
 	case <-time.After(keepalive):
 	case <-ctx.Done():
@@ -1370,18 +1381,23 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request, item *config.Down
 					payload = map[string]any{"error": map[string]any{
 						"message": string(raw), "type": "upstream_error"}}
 				}
-			writeSSEFrame(w, flusher, payload)
-			s.logUsageError(item, decision, opts.PoolClass, opts.Path, true, result.Account, result.WaitMS, result.Attempts, decision.Prompt.Text, result.Status, string(raw))
+				writeSSEFrame(w, flusher, payload)
+				s.logUsageError(item, decision, opts.PoolClass, opts.Path, true, result.Account, result.WaitMS, result.Attempts, decision.Prompt.Text, result.Status, string(raw))
+				return
+			}
+			writeSSEComment(w, flusher, fmt.Sprintf("baiPiao-hub account=%s wait_ms=%d attempts=%d model=%s",
+				safeHeader(result.Account.Name), result.WaitMS, result.Attempts, result.ModelUsed))
+			// Responses 桥接：把 Chat SSE 流实时翻译成 Responses 事件流再吐给客户端。
+			stream := result.Stream
+			if isResponsesBridge(r.Context()) {
+				stream = responses.ChatStreamToResponses(stream)
+			}
+			tail := &sseTail{w: &flushWriter{w: w, f: flusher}, cap: 1 << 16}
+			_, _ = io.Copy(tail, stream)
+			result.Close()
+			s.Store.ChargeKey(item.Key, tail.usage())
+			s.logUsageFull(item, decision, opts.PoolClass, opts.Path, true, result.Account, result.WaitMS, result.Attempts, decision.Prompt.Text)
 			return
-		}
-		writeSSEComment(w, flusher, fmt.Sprintf("baiPiao-hub account=%s wait_ms=%d attempts=%d model=%s",
-			safeHeader(result.Account.Name), result.WaitMS, result.Attempts, result.ModelUsed))
-		tail := &sseTail{w: &flushWriter{w: w, f: flusher}, cap: 1 << 16}
-		_, _ = io.Copy(tail, result.Stream)
-		result.Close()
-		s.Store.ChargeKey(item.Key, tail.usage())
-		s.logUsageFull(item, decision, opts.PoolClass, opts.Path, true, result.Account, result.WaitMS, result.Attempts, decision.Prompt.Text)
-		return
 		case <-ticker.C:
 			writeSSEComment(w, flusher, "agnes-hub waiting for rate-limit slot")
 		case <-ctx.Done():
@@ -1403,7 +1419,7 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request, item *config.Down
 
 // finishStream 已拿到上游响应，按真实状态码回给客户端。
 func (s *Server) finishStream(w http.ResponseWriter, item *config.DownstreamKey, result *relay.Result,
-	err error, decision intent.Result, opts relay.Options, streamMode bool) {
+	err error, decision intent.Result, opts relay.Options, streamMode bool, bridge bool) {
 
 	if err != nil {
 		s.logUsageError(item, decision, opts.PoolClass, opts.Path, streamMode, nil, 0, 0, decision.Prompt.Text, 502, err.Error())
@@ -1440,8 +1456,13 @@ func (s *Server) finishStream(w http.ResponseWriter, item *config.DownstreamKey,
 	}
 	w.WriteHeader(http.StatusOK)
 	flusher, _ := w.(http.Flusher)
+	// Responses 桥接：Chat SSE → Responses SSE 事件流。
+	stream := result.Stream
+	if bridge {
+		stream = responses.ChatStreamToResponses(stream)
+	}
 	tail := &sseTail{w: &flushWriter{w: w, f: flusher}, cap: 1 << 16}
-	_, _ = io.Copy(tail, result.Stream)
+	_, _ = io.Copy(tail, stream)
 	result.Close()
 	s.Store.ChargeKey(item.Key, tail.usage())
 	s.logUsageFull(item, decision, opts.PoolClass, opts.Path, true, result.Account, result.WaitMS, result.Attempts, decision.Prompt.Text)
@@ -1639,9 +1660,19 @@ func (t *sseTail) usage() int64 {
 			Usage struct {
 				TotalTokens int64 `json:"total_tokens"`
 			} `json:"usage"`
+			// Responses 桥接流的 response.completed 事件里，usage 嵌在 response 对象中。
+			Response *struct {
+				Usage struct {
+					TotalTokens int64 `json:"total_tokens"`
+				} `json:"usage"`
+			} `json:"response"`
 		}
-		if json.Unmarshal([]byte(payload), &probe) == nil && probe.Usage.TotalTokens > 0 {
-			total = probe.Usage.TotalTokens
+		if json.Unmarshal([]byte(payload), &probe) == nil {
+			if probe.Usage.TotalTokens > 0 {
+				total = probe.Usage.TotalTokens
+			} else if probe.Response != nil && probe.Response.Usage.TotalTokens > 0 {
+				total = probe.Response.Usage.TotalTokens
+			}
 		}
 	}
 	return total
