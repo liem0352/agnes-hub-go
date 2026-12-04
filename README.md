@@ -531,6 +531,8 @@ agnes-hub-go/
 ├── tray/                       Windows 托盘宿主（C# / .NET 8 WinForms，独立工程）
 ├── tools/                      构建 / 部署 / 测试脚本，见下表
 ├── assets/                     ICON.PNG（64）/ ICON_256.PNG（256）/ logo.png（512）
+│   ├── source/glyph.png        glyph 源图（黑底白字，供 build_icons.py 重新生成）
+│   └── readme/hero.svg         README 首屏视觉层
 └── data/                       运行期数据（首次启动自动创建，勿提交）
 ```
 
@@ -547,6 +549,7 @@ agnes-hub-go/
 | `build_tray.py` | 构建并部署托盘宿主到发布目录 |
 | `multi_account_probe.py` | 多账号吞吐探针（本地 mock 上游） |
 | `analyze_captures.py` | 请求字段抓取分析（排障用） |
+| `build_icons.py` + `assets/source/glyph.png` | 从 glyph 源图生成全套图标（深青配色 + 三节点 hub 标记），纯标准库 |
 | `release.py` / `publish_assets.py` | 离线发版兜底（正常发版走 CI）/ 上传 Release 资产 |
 | `write_chat.py` / `.ps1` | 控制台聊天页辅助脚本 |
 | `release_notes.md` | 发布说明模板（`{{VERSION}}` 由 CI 替换） |
@@ -600,6 +603,7 @@ python tools/check_bat.py     # 实测三个分支：直达 RUN / 无 go / 端�
 [MIT](LICENSE)。使用本软件即表示你理解：多账号聚合会突破上游按账号计的速率限制，
 是否合规取决于你与上游的服务条款，风险由使用者自行承担。
 
-本项目与 Agnes AI 官方无关，非官方产品。
+本项目与 Agnes AI 官方无关，非官方产品。图标保留了 Agnes 的 glyph 以便老用户识别，
+但改用项目自有配色（深青 + 亮青）并加了三节点汇聚的 hub 标记，与官方标识明显区分。
 
 <div align="right"><a href="#agnes-hub-go">回到顶部</a></div>
