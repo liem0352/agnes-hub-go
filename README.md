@@ -38,6 +38,16 @@ Go 编译 → 以前台方式启动服务。**关闭窗口即停止服务**，�
 > 切换，客户端配置不用改）。若该端口已被占用，bat 会打印出占用记录并给出两条
 > 处理办法，而不是抛出一句难懂的系统英文错误。
 
+### 可选：系统托盘宿主
+
+Windows 绿色版额外带一个 `agnes-hub-tray.exe`（C# / .NET 8 WinForms，源码在 `tray/`）。
+双击后常驻通知区域，右键可「打开控制台 / 重启服务 / 停止服务 / 退出」，
+启动时若 hub 未运行会自动拉起。
+
+- 图标用 exe 同目录的 `agnes-hub-tray.ico`，配置用同目录的 `tray-config.json`（**均已改为相对路径**，整个目录拷走也能用）。
+- 依赖系统已装 **.NET 8 Desktop Runtime**（不是自包含单文件）。
+- 重新构建：`python tools/build_tray.py --out <发布目录>`（需本机 .NET 8 SDK）。
+
 首次启动后打开控制台 <http://127.0.0.1:4142/console>，使用安装时设置的管理员密码登录
 （飞牛安装向导中可填管理员密码；本地首次运行会生成一个初始密码，登录后请**立即修改**）。
 然后在「账号池」里添加你的 Agnes 账号：
@@ -67,10 +77,17 @@ agnes-hub-go/
 │   ├── hub/                    调度核心：候选筛选、粘性溢出、熔断、二维校准
 │   ├── relay/                  转发层：排队、重试、换账号、响应回译
 │   ├── intent/                 agnes-auto 意图判定与请求/响应适配
+│   ├── responses/              Responses ↔ Chat 双向协议转换（Codex 兼容层）
 │   └── web/                    HTTP 层 + 内嵌控制台单页
 │       └── static/console.html
+├── tray/                       Windows 托盘宿主（C# / .NET 8 WinForms，独立工程）
+│   ├── Program.cs              托盘逻辑：NotifyIcon + 右键菜单 + 自动拉起 hub
+│   ├── agnes-hub-tray.csproj   项目文件（单文件发布，框架依赖）
+│   ├── app.ico                 Agnes 官方标志（托盘图标源）
+│   └── tray-config.example.json  配置模板（相对路径）
 ├── tools/
 │   ├── bat_src.utf8            bat 的 UTF-8 源码（要改启动脚本请改这个）
+│   ├── build_tray.py           构建并部署托盘宿主到发布目录
 │   ├── make_bat.py             生成 GBK + CRLF 的 agnes-hub-go.bat
 │   ├── check_bat.py            实测 bat 的编码与三个分支（不启动服务）
 │   ├── smoke_test.py           零配额端到端冒烟（不碰上游）

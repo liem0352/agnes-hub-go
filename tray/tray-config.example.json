@@ -1,0 +1,6 @@
+{
+  "hubExe": "agnes-hub-go.exe",
+  "hubArgs": "-host 0.0.0.0 -port 4142",
+  "port": 4142,
+  "autoStartOnLaunch": true
+}

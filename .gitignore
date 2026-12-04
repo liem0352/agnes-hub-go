@@ -40,6 +40,12 @@ fpk-bundle/
 dist/
 *.exe~
 
+# Windows 托盘宿主（C#）的中间编译产物；源码在 tray/，产物由 tools/build_tray.py 生成
+tray/bin/
+tray/obj/
+tray/publish/
+dist-tray/
+
 # NAS SSH 公钥（部署用，绝不入库；.workbuddy/memory 仍保留跟踪，仅忽略此密钥文件）
 .workbuddy/nas_ssh_key
 
