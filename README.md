@@ -11,11 +11,13 @@ Agnes AI 的**多账号聚合中转 + RPM 限流排队网关**。
 - 纯 Go 标准库实现，**零第三方依赖**（规避代理被墙与供应链风险）
 - 单文件可执行程序，无运行时依赖，可直接交叉编译到飞牛 NAS
 - 跨平台运行期数据：全 JSON 文件，免 SSH 即可备份 / 迁移
-- **内置自更新**：定时向 GitHub Releases 查新版本，控制台一键更新（见第 7.5 节）
+- **内置自更新**：定时向 GitHub Releases 查新版本，控制台一键更新（见 7.1 节）
 
 ### 直接下载
 
-[Releases](https://github.com/my788525/agnes-hub-go/releases) 里按平台提供：
+[Releases](https://github.com/my788525/agnes-hub-go/releases) 里按平台提供
+（自更新默认查询的就是这个仓库，见 7.1 节；fork 用户如需指向自己的仓库，
+改 `main.go` 里 updater 配置的 `Repo` 字段后重新编译）：
 
 | 资产 | 用途 |
 | --- | --- |
@@ -23,7 +25,7 @@ Agnes AI 的**多账号聚合中转 + RPM 限流排队网关**。
 | `agnes-hub-go.exe` | Windows x64 裸二进制（自更新会下载它；手动运行请用上面的 zip） |
 | `agnes-hub-go-linux-amd64` | 飞牛 fnOS / 通用 Linux x64 |
 | `agnes-hub-go-linux-arm64` | Linux ARM64 |
-| `agnes-hub-go-<版本>.fpk` | 飞牛 fnOS 应用中心安装包 |
+| `baipiao-hub-<版本>.fpk` | 飞牛 fnOS 应用中心安装包 |
 
 ---
 
@@ -56,8 +58,8 @@ Windows 绿色版额外带一个 `agnes-hub-tray.exe`（C# / .NET 8 WinForms，�
 | --- | --- |
 | 账号名称 | 自定义，支持中文（网关会自动做 latin-1 头转义） |
 | API Key | 上游 Agnes 的 key |
-| 账号类型 | `free` / `enterprise` / `tokenplan`，决定各池的基线 RPM |
-| 上游地址 | 默认 `https://apihub.agnes-ai.com/v1`，中国站填 `https://api.agnes-ai.cn/v1` |
+| 账号类型 | `free` / `enterprise` / `tokenplan` / `amd` / `openrouter`，决定各池的基线 RPM |
+| 上游地址 | 国际站 `https://apihub.agnes-ai.com/v1`，中国站 `https://apihub.agnes-ai.cn/v1`（注意是 `apihub.` 前缀，不是 `api.`；用文档站的 key 打 `api.agnes-ai.cn` 会 401） |
 | 模型清单 | **按模态分组**声明该 key 真实可调用的模型，见第 4 节 |
 
 再从「密钥」Tab 签发一把下游密钥，就可以按第 3 节的方式接入了。
@@ -69,17 +71,27 @@ Windows 绿色版额外带一个 `agnes-hub-tray.exe`（C# / .NET 8 WinForms，�
 ```
 agnes-hub-go/
 ├── main.go                     入口：标志解析、优雅关闭、启动横幅
+├── go.mod                      模块定义（go 1.22，零第三方依赖）
+├── listener_linux.go           Linux 监听（SO_REUSEPORT）
+├── listener_other.go           其它平台监听（构建标签）
 ├── agnes-hub-go.bat            Windows 一键启动（GBK + CRLF 编码，中文 cmd 必需）
+├── baipiao-hub.bat             备用启动脚本
 ├── internal/
 │   ├── config/                 全部持久化状态（JSON 原子写、密码、密钥、任务映射）
 │   ├── pool/                   模型名 → 池分类（限流桶）、模态 ↔ 池 换算
 │   ├── pacer/                  FIFO 严格节拍器（限流正确性的根）
 │   ├── hub/                    调度核心：候选筛选、粘性溢出、熔断、二维校准
 │   ├── relay/                  转发层：排队、重试、换账号、响应回译
-│   ├── intent/                 agnes-auto 意图判定与请求/响应适配
+│   │   ├── continuation.go     MAX_TOKENS 截断自动续写
+│   │   └── resilience.go       软失败换号重发 + 流式自动恢复
+│   ├── intent/                 agnes-auto 意图判定与请求/响应适配（含 cache.go）
 │   ├── responses/              Responses ↔ Chat 双向协议转换（Codex 兼容层）
+│   ├── updater/                自更新：版本比较、资产选择、Windows 助手换文件
 │   └── web/                    HTTP 层 + 内嵌控制台单页
-│       └── static/console.html
+│       ├── server.go           对外 API 路由
+│       ├── console.go          管理控制台 /api/*
+│       ├── responses_route.go  /v1/responses 智能路由（探测 + 桥接）
+│       └── static/             控制台 / 聊天页 HTML + JS + logo
 ├── tray/                       Windows 托盘宿主（C# / .NET 8 WinForms，独立工程）
 │   ├── Program.cs              托盘逻辑：NotifyIcon + 右键菜单 + 自动拉起 hub
 │   ├── agnes-hub-tray.csproj   项目文件（单文件发布，框架依赖）
@@ -87,16 +99,25 @@ agnes-hub-go/
 │   └── tray-config.example.json  配置模板（相对路径）
 ├── tools/
 │   ├── bat_src.utf8            bat 的 UTF-8 源码（要改启动脚本请改这个）
-│   ├── build_tray.py           构建并部署托盘宿主到发布目录
 │   ├── make_bat.py             生成 GBK + CRLF 的 agnes-hub-go.bat
 │   ├── check_bat.py            实测 bat 的编码与三个分支（不启动服务）
+│   ├── build_tray.py           构建并部署托盘宿主到发布目录
 │   ├── smoke_test.py           零配额端到端冒烟（不碰上游）
 │   ├── build_fpk.py            打包飞牛 fnOS 的 .fpk 安装包（不碰上游）
-│   ├── deploy_nas.py           SSH 上传 + 安装 + 前台联调（口令走环境变量）
-│   └── multi_account_probe.py  多账号吞吐探针（本地 mock 上游，零配额）
+│   ├── install_fpk_nas.py      SSH 上传 + 安装 .fpk 到飞牛（口令走环境变量）
+│   ├── hot_deploy.py           二进制热更（不停机替换 NAS 上的服务）
+│   ├── nas_op.py               飞牛端运维辅助（启停 / 状态 / 日志）
+│   ├── reinstall_nas.py        飞牛端重装
+│   ├── release.py              发布打包（含版本与资产清单）
+│   ├── publish_assets.py       上传 Release 资产
+│   ├── multi_account_probe.py  多账号吞吐探针（本地 mock 上游，零配额）
+│   ├── analyze_captures.py     请求字段抓取分析（排障用）
+│   ├── write_chat.py / .ps1    控制台聊天页辅助脚本
+│   └── release_notes.md        发布说明
 ├── assets/
 │   ├── ICON.PNG                飞牛应用中心列表图标（64×64）
-│   └── ICON_256.PNG            飞牛应用详情页图标（256×256）
+│   ├── ICON_256.PNG            飞牛应用详情页图标（256×256）
+│   └── logo_baipiao.png        Logo 源文件
 └── data/                       运行期数据（首次启动自动创建，勿提交）
 ```
 
@@ -140,9 +161,10 @@ Model      agnes-auto
 | `POST /v1/images/generations` | 显式生图端点（端点即意图） |
 | `POST /v1/videos` | 显式生视频提交（异步任务） |
 | `GET /v1/videos/{job_id}` | 轮询视频任务；下游只见 job_id，网关负责映射上游 video_id |
-| `GET /agnesapi` | /v1 双斜杠坑的兼容入口 |
+| `GET /agnesapi` | 视频结果查询（按 video_id 取 URL）；`v1` 路径双斜杠坑的绕行入口 |
 | `GET /v1/models` | 模型目录（含 `agnes-auto` 与全部已知模型 + 别名） |
 | `POST /v1/intent/preview` | **干跑**：只判模态、不调上游、不消耗配额 |
+| `GET /metrics` | Prometheus 格式运行指标 |
 | `GET /healthz` | 健康检查 |
 
 ### `/v1/responses` 路由模式
@@ -181,12 +203,12 @@ wire_api = "responses"          # 走网关 /v1/responses，由上表的路由�
 这是本网关相比「单 key 转发脚本」的核心增量。上游一个 key 往往只买了某一种
 模态的额度，而**限流是按模型类型分桶的**（官方限流表更新 2026-06-28）：
 
-| 池分类 | free | enterprise | tokenplan |
-| --- | --- | --- | --- |
-| `text` | 20 | 40 | 1000 |
-| `image_1k` / `image_2k` | 20 / 10 | 40 / 20 | 100 / 80 |
-| `image_3k` / `image_4k` | 1 / 1 | 1 / 1 | 1 / 1 |
-| `video` | 1 | 2 | 5 |
+| 池分类 | free | enterprise | tokenplan | amd | openrouter |
+| --- | --- | --- | --- | --- | --- |
+| `text` | 10 | 40 | 1000 | 20 | 20 |
+| `image_1k` / `image_2k` | 20 / 10 | 40 / 20 | 100 / 80 | 1 / 1 | 1 / 1 |
+| `image_3k` / `image_4k` | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 |
+| `video` | 1 | 2 | 5 | 1 | 1 |
 
 ### 模型清单（model_manifest）的语义
 
@@ -334,7 +356,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o agn
 
 ---
 
-## 7.5 自更新
+### 7.1 自更新
 
 程序内置自更新，会定时向本仓库的 GitHub Releases 查询新版本，
 控制台「系统」Tab 也能手动检查并一键更新。
@@ -363,7 +385,7 @@ POST /api/update/apply    # 下载并替换二进制（需管理员会话）
 | Windows | 运行中的 exe 被内核锁定，**无法就地替换**。派生一个「助手」进程：等旧进程退出 → 换文件 → 用新控制台窗口把新版本拉起来 | 自动，无需人工干预 |
 
 Windows 的助手不是批处理，而是**用同一个 exe 加内部参数重新拉起自己**
-（`--agnes-hub-swap-helper`）。这么做有两个原因：
+（`--baipiao-hub-swap-helper`）。这么做有两个原因：
 
 1. 批处理在当前进程还活着的时候就执行，`del` / `move` 必然失败 —— 更新会**看起来成功但什么也没做**；
 2. 批处理是父进程的子进程，父进程一退就被一起带走，没人再执行替换；
@@ -397,6 +419,8 @@ Windows 的助手不是批处理，而是**用同一个 exe 加内部参数重�
 | `downstream_keys.json` | 签发给客户端的密钥与用量 |
 | `bindings.json` | 粘性绑定（会话 → 账号） |
 | `video_jobs.json` | 下游 job_id ↔ 上游 video_id ↔ 承载账号的映射 |
+| `image_jobs.json` | 生图任务记录 |
+| `chat_logs.json` | 控制台聊天页历史 |
 | `usage.jsonl` | 用量日志（JSONL，控制台「日志」Tab 展示） |
 
 写入一律走「临时文件 + rename」原子写，断电不会写坏配置；配置文件损坏时
@@ -417,10 +441,12 @@ go test ./... -count=1
   密钥配额、跨天滚动、绑定 TTL 清理
 - `internal/intent`：意图判定回归矩阵（正例 + 反例）、端点/模型/参数信号优先级、
   agent 守卫、请求体改写
+- `internal/relay`：软失败换号重发、流式自动恢复、MAX_TOKENS 截断续写
+- `internal/responses`：Responses ↔ Chat 请求/响应/SSE 转换、Codex `additional_tools` 提升
 - `internal/updater`：版本比较、平台资产选择、魔数校验（Windows `MZ` / Linux `ELF` / macOS `Mach-O`）、
-  助手模式（`--agnes-hub-swap-helper`）、等锁释放后的替换与重启
+  助手模式（`--baipiao-hub-swap-helper`）、等锁释放后的替换与重启
 - `internal/web`：起 mock 上游做端到端（**验证 429 永不透传**、三模态路由、
-  多账号分工、中文账号名）
+  多账号分工、中文账号名）、Responses 三模式（auto 降级 / bridge / passthrough）
 
 另外几个脚本（都不消耗任何上游配额）：
 
@@ -429,8 +455,8 @@ python tools/make_bat.py      # 由 tools/bat_src.utf8 生成 GBK + CRLF 的 bat
 python tools/check_bat.py     # 实测 bat 的编码与分支，断言不出现 "not recognized"
 python tools/smoke_test.py    # 启动真实进程，走完整 HTTP 链路，不碰上游
 python tools/multi_account_probe.py   # 多账号吞吐对照实验（本地 mock 上游）
-python tools/build_fpk.py             # 打包 dist/agnes-hub-go-<ver>.fpk
-python tools/deploy_nas.py            # 上传并安装到飞牛（需 NAS_PASS 环境变量）
+python tools/build_fpk.py             # 打包 dist/baipiao-hub-<ver>.fpk
+python tools/install_fpk_nas.py       # 上传并安装到飞牛
 ```
 
 `smoke_test.py` 覆盖的是「只有真正跑起来才会暴露」的那一层：进程启动、
@@ -498,10 +524,10 @@ python tools/deploy_nas.py            # 上传并安装到飞牛（需 NAS_PASS 
 ## 11. 部署到飞牛 fnOS
 
 ```bash
-python tools/build_fpk.py                            # 产出 dist/agnes-hub-go-1.0.1.fpk
-scp dist/agnes-hub-go-1.0.1.fpk <user>@<nas-host>:/tmp/
+python tools/build_fpk.py                       # 产出 dist/baipiao-hub-<版本>.fpk
+scp dist/baipiao-hub-<版本>.fpk <user>@<nas-host>:/tmp/
 ssh <user>@<nas-host>
-sudo appcenter-cli install-fpk /tmp/agnes-hub-go-1.0.1.fpk
+sudo appcenter-cli install-fpk /tmp/baipiao-hub-<版本>.fpk
 ```
 
 `.fpk` 是两层 tar.gz：
@@ -521,12 +547,11 @@ sudo appcenter-cli install-fpk /tmp/agnes-hub-go-1.0.1.fpk
 一键联调（上传 + 安装 + 前台跑起来看日志）：
 
 ```bash
-export NAS_PASS='<你的口令>'      # 或写进 .nas_pass 文件（已 gitignore）
-python tools/deploy_nas.py --host <nas-host> --user <user>
+python tools/install_fpk_nas.py --host <nas-host> --user <user>   # 口令走环境变量或 .nas_pass
 ```
 
 > **沙箱注意事项**：飞牛的 SSH 会话会拦截 `nohup` / `setsid` / `&` 等后台派生，
-> 所以 `deploy_nas.py` 走**前台联调**模式（窗口关掉服务就停）。要长期常驻，
+> 所以 NAS 联调脚本走**前台模式**（窗口关掉服务就停）。要长期常驻，
 > 用应用中心的启停按钮，或写 systemd / init 脚本，不要依赖 SSH 后台进程。
 
 ---
