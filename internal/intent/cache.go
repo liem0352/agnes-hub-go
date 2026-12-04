@@ -24,11 +24,11 @@ import (
 // Cache 是带 TTL 的 LRU 意图判定缓存。
 // 并发安全：单锁 + 切片（容量 ≤512，临界区极短）。
 type Cache struct {
-	mu        sync.Mutex
-	items     map[string]*entry
-	order     []string // 最近使用在前（order[0] 最新）
-	ttl       time.Duration
-	max       int
+	mu    sync.Mutex
+	items map[string]*entry
+	order []string // 最近使用在前（order[0] 最新）
+	ttl   time.Duration
+	max   int
 
 	// 全局命中/未命中计数（原子，控制台可观测）
 	hits   atomic.Int64
@@ -52,9 +52,11 @@ func NewCache(ttl time.Duration, max int) *Cache {
 }
 
 // Hits 全局命中计数（控制台观测用）。
-func (c *Cache) Hits() int64     { return c.hits.Load() }
+func (c *Cache) Hits() int64 { return c.hits.Load() }
+
 // Misses 全局未命中计数（控制台观测用）。
-func (c *Cache) Misses() int64   { return c.misses.Load() }
+func (c *Cache) Misses() int64 { return c.misses.Load() }
+
 // Size 当前缓存条目数。
 func (c *Cache) Size() int {
 	c.mu.Lock()

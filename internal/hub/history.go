@@ -28,19 +28,19 @@ type AccSample struct {
 
 // HistorySample 是某秒的采样点。
 type HistorySample struct {
-	TS         int64       `json:"ts"`
-	LoadPct    float64     `json:"load_pct"`   // 到达速率 ÷ text 池容量 × 100
-	ArriveRPS  float64     `json:"arrive_rps"` // 当前秒到达
-	DoneRPS    float64     `json:"done_rps"`   // 完成 req/s（差分）
-	QueueDepth int         `json:"queue_depth"`
-	Inflight   int         `json:"inflight"`
+	TS         int64   `json:"ts"`
+	LoadPct    float64 `json:"load_pct"`   // 到达速率 ÷ text 池容量 × 100
+	ArriveRPS  float64 `json:"arrive_rps"` // 当前秒到达
+	DoneRPS    float64 `json:"done_rps"`   // 完成 req/s（差分）
+	QueueDepth int     `json:"queue_depth"`
+	Inflight   int     `json:"inflight"`
 	// Pending 是「已进网关但还没走完」的转发请求数（读 body / 解析 / 意图判定 /
 	// 排队 / 上游往返全算在内）。它是「低频大请求」场景下唯一能看出网关在干活的
 	// 指标——负载百分比在这种场景恒接近 0，极易被误读成「网关没收到请求」。
 	Pending int         `json:"pending"`
-	R429PM     int         `json:"r429_pm"`
-	Events     int         `json:"events"` // 位掩码：1=429 事件, 2=熔断打开
-	Acc        []AccSample `json:"acc"`
+	R429PM  int         `json:"r429_pm"`
+	Events  int         `json:"events"` // 位掩码：1=429 事件, 2=熔断打开
+	Acc     []AccSample `json:"acc"`
 }
 
 // AccMeta 是账号图例元数据（颜色稳定，按 id 排序输出）。
@@ -52,20 +52,20 @@ type AccMeta struct {
 
 // History 是双环形缓冲 + 采样器。
 type History struct {
-	mu       sync.Mutex
-	fine     []HistorySample
-	coarse   []HistorySample
-	lastOK   int64
-	lastAcc  map[string]int64
-	last429  int64
-	lastBO   int64
-	primed   bool  // 首个采样点只建基线、不记增量（避免把历史累计当成本秒完成数）
-	coarseN int64 // 已累计的 fine 样本数（用于聚合 coarse）
+	mu        sync.Mutex
+	fine      []HistorySample
+	coarse    []HistorySample
+	lastOK    int64
+	lastAcc   map[string]int64
+	last429   int64
+	lastBO    int64
+	primed    bool  // 首个采样点只建基线、不记增量（避免把历史累计当成本秒完成数）
+	coarseN   int64 // 已累计的 fine 样本数（用于聚合 coarse）
 	coarseAcc struct {
-		n         int
-		sum       HistorySample
-		firstTS   int64
-		accDone   map[string]int64 // 聚合期间各账号 DoneDelta 累加
+		n       int
+		sum     HistorySample
+		firstTS int64
+		accDone map[string]int64 // 聚合期间各账号 DoneDelta 累加
 	}
 }
 

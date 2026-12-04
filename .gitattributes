@@ -1,0 +1,26 @@
+# 统一行尾，避免 Windows 检出后 gofmt 报「文件未格式化」的假告警。
+* text=auto eol=lf
+
+*.go    text eol=lf
+*.md    text eol=lf
+*.yml   text eol=lf
+*.yaml  text eol=lf
+*.json  text eol=lf
+*.py    text eol=lf
+*.html  text eol=lf
+*.js    text eol=lf
+*.css   text eol=lf
+*.mod   text eol=lf
+
+# 启动脚本是 GBK + CRLF（中文 cmd 必需），由 tools/make_bat.py 生成。
+# 不要在这里做文本规范化，否则中文会乱码、CRLF 会丢。
+*.bat -text
+
+# 二进制：不做任何转换，也不参与 diff
+*.png   binary
+*.ico   binary
+*.jpg   binary
+*.zip   binary
+*.fpk   binary
+*.exe   binary
+*.tgz   binary

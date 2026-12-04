@@ -929,9 +929,9 @@ func (s pickScore) betterThan(o pickScore) bool {
 
 // budgetTier 依据 RoutingMode 给账号打「预算偏好层」：
 //
-//	- rate_first（默认）：速率型（无日预算，agnles）tier 0 主力，用量型（有日预算，CF）tier 1 兜底；
-//	- budget_first：用量型 tier 0 先烧免费配额，速率型 tier 1 兜底；
-//	- balanced / 未知：一律 tier 0（不做偏好，纯按区域/等待/在途排，等同旧行为）。
+//   - rate_first（默认）：速率型（无日预算，agnles）tier 0 主力，用量型（有日预算，CF）tier 1 兜底；
+//   - budget_first：用量型 tier 0 先烧免费配额，速率型 tier 1 兜底；
+//   - balanced / 未知：一律 tier 0（不做偏好，纯按区域/等待/在途排，等同旧行为）。
 //
 // 注意：预算已耗尽的账号在 Candidates 阶段已被剔除，这里只处理「仍有余量的两类」。
 func (h *Hub) budgetTier(a *config.Account, mode string) int {

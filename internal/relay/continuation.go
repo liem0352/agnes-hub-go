@@ -341,9 +341,9 @@ type sseFilter struct {
 	partial      strings.Builder
 	sawOpenAI    bool
 	// ---- 韧性：识别「这一段没能正常产出」的各种形态 ----
-	readErr     error  // 传输层读异常（连接重置 / 看门狗超时），非 io.EOF
-	upstreamErr bool   // 中途出现 {"error":...} 帧
-	blocked     bool   // finish_reason 为审查类（content_filter / SAFETY ...）
+	readErr     error // 传输层读异常（连接重置 / 看门狗超时），非 io.EOF
+	upstreamErr bool  // 中途出现 {"error":...} 帧
+	blocked     bool  // finish_reason 为审查类（content_filter / SAFETY ...）
 }
 
 func newSSEFilter(r io.Reader) *sseFilter {

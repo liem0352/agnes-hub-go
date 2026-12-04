@@ -32,20 +32,20 @@ type capField struct {
 
 // capReport 一份完整分析。
 type capReport struct {
-	n                  int
-	totalBytes         int
-	sizes              []int
-	modalities         map[string]int
-	models             map[string]int
-	streams            map[string]int
-	roleDist           map[string]int
-	hasContentPolicy   int
-	hasUserQuery       int
-	totalTurns         int
-	contentIsString    int
-	contentIsArray     int
-	acc                map[string]*capField
-	files              []string
+	n                int
+	totalBytes       int
+	sizes            []int
+	modalities       map[string]int
+	models           map[string]int
+	streams          map[string]int
+	roleDist         map[string]int
+	hasContentPolicy int
+	hasUserQuery     int
+	totalTurns       int
+	contentIsString  int
+	contentIsArray   int
+	acc              map[string]*capField
+	files            []string
 }
 
 // capMask 对疑似凭证 / 超长内容做脱敏与截断，避免报告泄露。

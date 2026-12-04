@@ -512,7 +512,7 @@ func doOnce(ctx context.Context, h *hub.Hub, client *http.Client, opts Options) 
 		exclude[id] = true
 	}
 	var totalWait int64
-	var rl429Used int    // 已用 429 内部重试次数
+	var rl429Used int     // 已用 429 内部重试次数
 	var rl429WaitMS int64 // 429 内部重试累计退避等待（ms），受预算约束
 	// softUsed：「HTTP 200 但内容不可用」的换号重发次数（空内容 / 内嵌 error /
 	// 非法 JSON / 审查类拒绝）。这类失败比错误码更隐蔽——客户端一收到就停，
@@ -600,9 +600,9 @@ func doOnce(ctx context.Context, h *hub.Hub, client *http.Client, opts Options) 
 						h.NoteError(account, "soft_fail: "+kind.String())
 						h.Metrics.RequestsError.Add(1)
 						h.Metrics.SoftFailRetries.Add(1)
-					exclude[account.ID] = true
-					lastFail = result
-					lastSoftKind = kind
+						exclude[account.ID] = true
+						lastFail = result
+						lastSoftKind = kind
 						// 退避按「软失败自身的轮次」计，不与 5xx 重试共用计数——
 						// 否则一次空内容会把后续延迟推到秒级，客户端白等。
 						sleepBackoff(ctx, s, softUsed-1)
@@ -857,10 +857,10 @@ func attemptOnce(ctx context.Context, h *hub.Hub, client *http.Client, account *
 				iterCancel()
 				h.NoteError(account, fmt.Sprintf("HTTP %d 但实为上下文超长，不熔断：%s", status, truncateRelay(string(raw), 160)))
 				return &Result{
-					Status:   http.StatusBadRequest,
-					Header:   SanitizeHeaders(resp.Header),
-					Body:     rewriteOverflowBody(raw),
-					Account:  account, ModelUsed: modelUsed, WaitMS: totalWaitMS, Attempts: attemptNo,
+					Status:  http.StatusBadRequest,
+					Header:  SanitizeHeaders(resp.Header),
+					Body:    rewriteOverflowBody(raw),
+					Account: account, ModelUsed: modelUsed, WaitMS: totalWaitMS, Attempts: attemptNo,
 				}, false, nil
 			}
 			// 还有另一官方站点可试（cn_first / com_first / random 且本账号属官方双站）：
@@ -1101,7 +1101,7 @@ func sleep429(ctx context.Context, h *hub.Hub, s config.Settings, poolClass stri
 		waitSec = 120 // 单次等待上限，防止 Retry-After 异常大值挂死
 	}
 	jitter := 0.85 + rand.Float64()*0.3
-	d := time.Duration(float64(waitSec) * jitter * 1000) * time.Millisecond
+	d := time.Duration(float64(waitSec)*jitter*1000) * time.Millisecond
 	if d <= 0 {
 		return 0
 	}
