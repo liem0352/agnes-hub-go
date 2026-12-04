@@ -15,9 +15,8 @@ Agnes AI 的**多账号聚合中转 + RPM 限流排队网关**。
 
 ### 直接下载
 
-[Releases](https://github.com/my788525/agnes-hub-go/releases) 里按平台提供
-（自更新默认查询的就是这个仓库，见 7.1 节；fork 用户如需指向自己的仓库，
-改 `main.go` 里 updater 配置的 `Repo` 字段后重新编译）：
+[Releases](https://github.com/liem0352/agnes-hub-go/releases) 里按平台提供
+（程序会定时向本仓库 GitHub Releases 查新版本，见 7.1 节）：
 
 | 资产 | 用途 |
 | --- | --- |

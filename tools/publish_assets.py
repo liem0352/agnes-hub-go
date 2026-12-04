@@ -36,13 +36,14 @@ def version_from_main_go() -> str:
 
 
 def main():
+    """幂等补传资产到当前 main.go 版本对应的 GitHub Release。"""
     import requests
 
     PAT = os.environ.get("GITHUB_PAT", "")
     if not PAT:
         sys.exit("[FATAL] 需要 GITHUB_PAT 环境变量")
     PROXY = "http://127.0.0.1:3067"
-    REPO = "my788525/agnes-hub-go"
+    REPO = "liem0352/agnes-hub-go"
     v = version_from_main_go()
     print(f"[publish_assets] 目标 v{v}（来自 main.go）")
 

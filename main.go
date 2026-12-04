@@ -38,6 +38,7 @@ func env(key, fallback string) string {
 	return fallback
 }
 
+// main 程序主入口：解析参数、加载数据、启动网关与自更新，并等待退出信号。
 func main() {
 	// 自更新助手模式：此时本进程唯一任务是等上一个进程退出、
 	// 换掉被锁定的 exe、再把新版本拉起来，然后立刻结束。
@@ -86,7 +87,7 @@ func main() {
 	// 初始化自更新器
 	exe, _ := os.Executable()
 	updCfg := updater.Config{
-		Repo:       "my788525/agnes-hub-go",
+		Repo:       "liem0352/agnes-hub-go",
 		BinaryName: "agnes-hub-go",
 		DataDir:    *dataDir,
 		// 检查频率：12 小时。自更新是「有就换」，没必要更勤；

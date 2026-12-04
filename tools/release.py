@@ -37,7 +37,7 @@ GOPATH = os.path.expandvars(r"C:\Users\pguoy\gopath")
 GOPROXY = "https://goproxy.cn,direct"
 GITHUB_PAT = os.environ.get("GITHUB_PAT", "")  # 必须经环境变量传入，绝不入 git
 PROXY = "http://127.0.0.1:3067"
-REPO = "my788525/agnes-hub-go"
+REPO = "liem0352/agnes-hub-go"
 
 
 def version_from_main_go() -> str:

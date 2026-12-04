@@ -414,6 +414,7 @@ def _write(path, content, mode=0o755):
 
 
 def prepare():
+    """准备 fnOS 应用包目录，写入二进制、生命周期脚本、配置及 manifest。"""
     for d in (APP_DIR, CMD_DIR, WIZARD_DIR, CONFIG_DIR):
         os.makedirs(d, exist_ok=True)
 
@@ -482,8 +483,8 @@ def prepare():
         ("source", "thirdparty"),
         ("platform", "x86"),
         ("arch", "x86_64"),
-        ("maintainer", "my788525"),
-        ("maintainer_url", "https://github.com/my788525/agnes-hub-go"),
+        ("maintainer", "liem0352"),
+        ("maintainer_url", "https://github.com/liem0352/agnes-hub-go"),
         ("os_min_version", "0.9.0"),
         ("desktop_uidir", "ui"),
         ("desktop_applaunchname", "agnes-hub.main"),
