@@ -1,54 +1,71 @@
-# 编译产物（由 go build 交叉编译生成，只走 GitHub Release，不入库）
-# Go 链接器覆盖运行中的 exe 时留下的备份
-*.exe~
+# ---------------------------------------------------------------------------
+# 编译产物（由 go build / CI 生成，只走 GitHub Release，不入库）
+# ---------------------------------------------------------------------------
 *.exe
+*.exe~
 build/
 agnes-hub-go
 agnes-hub-go-linux-amd64
 agnes-hub-go-linux-arm64
-# 版本化发布副本（上传 GitHub Release 后即冗余，不入库）
+# 版本化发布副本（上传 GitHub Release 后即冗余）
 agnes-hub-go-linux-amd64-*
 agnes-hub-go-linux-arm64-*
+# build_fpk.py 的输入副本（由 release 脚本从上面两个文件 cp 而来）
 baipiao-hub-linux-amd64
 baipiao-hub-linux-arm64
+
+# ---------------------------------------------------------------------------
+# 运行期数据：含上游 API Key 与管理员口令散列，绝不提交
+# ---------------------------------------------------------------------------
+data/
+
+# ---------------------------------------------------------------------------
+# 发布流水线产物
+# ---------------------------------------------------------------------------
+fpk-bundle/
+dist/
+dist-tray/
+SHA256SUMS.txt
+release-notes.md
 # 一次性发布脚本（内含 GitHub PAT，绝不入库）
 release_*.py
 
-# 运行期数据：含上游 API Key 与管理员口令散列，绝不提交
-data/
+# ---------------------------------------------------------------------------
+# 本地开发笔记与运维脚本（含内网主机、口令路径等，绝不入库）
+# ---------------------------------------------------------------------------
+.workbuddy/
 
-# 验证脚本的临时产物
+# NAS 口令与私钥（tools/deploy_nas.py 会读它）
+.nas_pass
+
+# ---------------------------------------------------------------------------
+# 临时产物
+# ---------------------------------------------------------------------------
 .smoke/
 .smoke.log
 .probe/
 __pycache__/
-
-# 本机 Go 工具链与交叉编译临时产物（.gotmp 内含下载的 go/ 与中间二进制，绝不入库）
+*.pyc
+# 本机 Go 工具链与交叉编译临时产物（.gotmp 内含下载的 go/ 与中间二进制）
 .gotmp/
+# 进程重定向输出
+*.log
+server.err
+throughput_probe_result.json
 
-# 请求字段分析交付报告（含从网关抓取的真实 system 提示词与记忆内容，私有，不入库）
-.workbuddy/request_full_analysis.html
-.workbuddy/request_fields_full.html
-.workbuddy/request_strip_analysis.html
-.workbuddy/gateway_efficiency_audit.html
-
-# NAS 口令（tools/deploy_nas.py 会读它，绝不提交）
-.nas_pass
-
-# fpk 构建产物（由 tools/build_fpk.py 生成，图标源文件在 assets/）
-fpk-bundle/
-dist/
-*.exe~
-
+# ---------------------------------------------------------------------------
 # Windows 托盘宿主（C#）的中间编译产物；源码在 tray/，产物由 tools/build_tray.py 生成
+# ---------------------------------------------------------------------------
 tray/bin/
 tray/obj/
 tray/publish/
-dist-tray/
 
-# NAS SSH 公钥（部署用，绝不入库；.workbuddy/memory 仍保留跟踪，仅忽略此密钥文件）
-.workbuddy/nas_ssh_key
-
-# 一次性 NAS 热更/取证脚本（内含主机与流程细节，不入库）
-.workbuddy/_deploy_*.py
-.workbuddy/_probe_*.py
+# ---------------------------------------------------------------------------
+# 编辑器 / 系统
+# ---------------------------------------------------------------------------
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
