@@ -361,13 +361,24 @@ type Settings struct {
 	PenaltyCooldownSec float64 `json:"penalty_cooldown_sec"`
 	PenaltyFactor      float64 `json:"penalty_factor"`
 	MinLearnedFactor   float64 `json:"min_learned_factor"`
-	RecoverAfterSec    float64 `json:"recover_after_sec"`
-	RecoverSuccesses   int     `json:"recover_successes"`
-	QueueMaxWaitMS     int     `json:"queue_max_wait_ms"`
-	QueueMaxSize       int     `json:"queue_max_size"`
-	KeepaliveMS        int     `json:"keepalive_interval_ms"`
-	AffinityMode       string  `json:"affinity_mode"`
-	DefaultImageTier   string  `json:"default_image_tier"`
+	// RpmProbeEnabled 是否启用 AIMD 上限探测：连续成功后按步长突破标称 RPM，遇到 429 快速回落。
+	// 默认 false（保守，需显式开启）。
+	RpmProbeEnabled bool `json:"rpm_probe_enabled"`
+	// RpmProbeMaxFactor 是 AIMD 探测的池因子上限，默认 3.0，建议范围 1.0~10.0。
+	RpmProbeMaxFactor float64 `json:"rpm_probe_max_factor"`
+	// RpmProbeStep 是每次上探增加的池因子步长，默认 0.1。
+	RpmProbeStep float64 `json:"rpm_probe_step"`
+	// RpmProbeSuccesses 是触发一次上探所需的连续成功次数，默认 30。
+	RpmProbeSuccesses int `json:"rpm_probe_successes"`
+	// RpmProbePenalty 是探测到 429 时的回落系数，默认 0.7（比常规 PenaltyFactor 更狠，快速退出超限区）。
+	RpmProbePenalty  float64 `json:"rpm_probe_penalty"`
+	RecoverAfterSec  float64 `json:"recover_after_sec"`
+	RecoverSuccesses int     `json:"recover_successes"`
+	QueueMaxWaitMS   int     `json:"queue_max_wait_ms"`
+	QueueMaxSize     int     `json:"queue_max_size"`
+	KeepaliveMS      int     `json:"keepalive_interval_ms"`
+	AffinityMode     string  `json:"affinity_mode"`
+	DefaultImageTier string  `json:"default_image_tier"`
 	// RegionPriority 站点优先级：cn_first（国内优先）/ com_first（国际优先）/
 	// cn_only（仅国内）/ com_only（仅国际）/ random（随机选择）。
 	// cn_first / com_first / random 模式下，401/403 凭据被拒时自动切换到另一官方
@@ -534,6 +545,11 @@ func DefaultSettings() Settings {
 		PenaltyCooldownSec: 65,
 		PenaltyFactor:      0.8,
 		MinLearnedFactor:   0.5,
+		RpmProbeEnabled:    false,
+		RpmProbeMaxFactor:  3.0,
+		RpmProbeStep:       0.1,
+		RpmProbeSuccesses:  30,
+		RpmProbePenalty:    0.7,
 		RecoverAfterSec:    300,
 		RecoverSuccesses:   20,
 		QueueMaxWaitMS:     120000,
@@ -925,6 +941,23 @@ func normalizeSettings(v *Settings) {
 	if v.MinLearnedFactor <= 0 {
 		v.MinLearnedFactor = d.MinLearnedFactor
 	}
+	// AIMD 上限探测：布尔字段 false 是合法值，无需补齐；数值字段做默认值补齐与范围夹紧。
+	if v.RpmProbeMaxFactor < 1 {
+		v.RpmProbeMaxFactor = d.RpmProbeMaxFactor
+	} else if v.RpmProbeMaxFactor > 10 {
+		v.RpmProbeMaxFactor = 10
+	}
+	if v.RpmProbeStep <= 0 {
+		v.RpmProbeStep = d.RpmProbeStep
+	} else if v.RpmProbeStep > 1 {
+		v.RpmProbeStep = 1
+	}
+	if v.RpmProbeSuccesses <= 0 {
+		v.RpmProbeSuccesses = d.RpmProbeSuccesses
+	}
+	if v.RpmProbePenalty <= 0 || v.RpmProbePenalty >= 1 {
+		v.RpmProbePenalty = d.RpmProbePenalty
+	}
 	if v.PenaltyCooldownSec <= 0 {
 		v.PenaltyCooldownSec = d.PenaltyCooldownSec
 	}
@@ -1061,7 +1094,6 @@ func asString(v any) string {
 	}
 }
 
-//
 // model_manifest 的语义：**缺失（nil）→ 用默认清单补齐**（视为「还没声明」）；
 // **非 nil 的空切片 → 保留为空**（视为「明示不支持该模态」）。
 func normalizeAccount(a *Account, s Settings) {

@@ -80,7 +80,7 @@ type Metrics struct {
 	BudgetExhausted atomic.Int64
 	// BudgetDayRollovers 累计「跨天自动清零日预算」次数（观测滚动是否生效）。
 	BudgetDayRollovers atomic.Int64
-	StartedAt     time.Time
+	StartedAt          time.Time
 }
 
 // Hub 是调度器。
@@ -119,8 +119,8 @@ type Hub struct {
 
 	// #24 AutoScenario 冷却防抖：最近一次自动切换情景的时间 + 当时的目标情景。
 	// 同一情景 60s 内不重复切（避免在两个情景边界来回抖动）。
-	autoMu          sync.Mutex
-	lastAutoSwitch  time.Time
+	autoMu           sync.Mutex
+	lastAutoSwitch   time.Time
 	lastAutoScenario string
 
 	// Metrics 是运行指标（/healthz 与控制台观测）。
@@ -173,9 +173,9 @@ const ARRIVAL_WINDOW = 60 * time.Second
 type arrivalRing struct {
 	mu    sync.Mutex
 	items [512]time.Time
-	n     int    // 有效条目数（≤ 容量）
-	pos   int    // 下一个写入位置
-	total int64  // 总计数（含已滑出窗口的）
+	n     int   // 有效条目数（≤ 容量）
+	pos   int   // 下一个写入位置
+	total int64 // 总计数（含已滑出窗口的）
 }
 
 // Add 记录一次请求到达。
@@ -900,7 +900,7 @@ type pickScore struct {
 	priority    int
 	budgetTier  int // 0 = 更优先（按 RoutingMode 决定速率型/用量型谁先被吃），1 = 兜底
 	regionMatch bool
-	sessions    int           // 该账号当前被多少个活跃任务（粘性会话）绑定；新任务优先分散到没人用的号
+	sessions    int // 该账号当前被多少个活跃任务（粘性会话）绑定；新任务优先分散到没人用的号
 	wait        time.Duration
 	inflight    int
 }
@@ -1269,6 +1269,10 @@ func (h *Hub) OnRateLimited(a *config.Account, poolClass string) {
 	}
 	cooldown := time.Duration(s.PenaltyCooldownSec * float64(time.Second))
 
+	// AIMD 探测模式：处于「已上探到标称之上」（factor > 1）时，
+	// 用更狠的乘性回落快速退出超限区，避免长期跑在上游限流边缘。
+	// 该逻辑只在探测开关打开且确实是 free/text 池时生效，不影响默认行为。
+	probeActive := s.RpmProbeEnabled && a.AccessType == "free" && poolClass == "text"
 	h.mu.Lock()
 	k := key(a.ID, poolClass)
 	factor := h.poolFactors[k]
@@ -1276,7 +1280,11 @@ func (h *Hub) OnRateLimited(a *config.Account, poolClass string) {
 		factor = 1
 	}
 	if s.CalibrationEnabled {
-		factor = math.Max(floor, factor*penalty)
+		usePenalty := penalty
+		if probeActive && factor > 1 && s.RpmProbePenalty > 0 && s.RpmProbePenalty < 1 {
+			usePenalty = s.RpmProbePenalty
+		}
+		factor = math.Max(floor, factor*usePenalty)
 		h.poolFactors[k] = factor
 		h.pendingFactor[k] = true
 	}
@@ -1323,8 +1331,33 @@ func (h *Hub) OnSuccess(a *config.Account, poolClass string) {
 	if current <= 0 {
 		current = 1
 	}
+
+	// AIMD 加性增长：探测开关打开、且是 free/text 池时，
+	// 连续成功次数达到独立阈值后允许突破 1.0，逐步逼近真实可执行 RPM。
+	// 上限由 RpmProbeMaxFactor 约束（默认 3.0），步长为 RpmProbeStep（默认 0.1）。
+	// 未开启探测时保持原有行为：回升到 1.0 即封顶。
+	probeActive := s.RpmProbeEnabled && a.AccessType == "free" && poolClass == "text"
 	recovered := false
-	if h.successes[k] >= need && current < 1 {
+	if probeActive {
+		probeNeed := s.RpmProbeSuccesses
+		if probeNeed <= 0 {
+			probeNeed = 30
+		}
+		step := s.RpmProbeStep
+		if step <= 0 {
+			step = 0.1
+		}
+		ceiling := s.RpmProbeMaxFactor
+		if ceiling <= 1 {
+			ceiling = 3
+		}
+		if h.successes[k] >= probeNeed && current < ceiling {
+			h.poolFactors[k] = math.Min(ceiling, current+step)
+			h.successes[k] = 0
+			h.pendingFactor[k] = true
+			recovered = true
+		}
+	} else if h.successes[k] >= need && current < 1 {
 		step := 0.05
 		h.poolFactors[k] = math.Min(1, current+step)
 		h.successes[k] = 0
@@ -1474,23 +1507,23 @@ func (h *Hub) Snapshot() map[string]any {
 	}
 	return map[string]any{
 		"metrics": map[string]any{
-			"started_at":      h.Metrics.StartedAt.Format("2006-01-02 15:04:05"),
-			"uptime_sec":      int(time.Since(h.Metrics.StartedAt).Seconds()),
-			"requests_total":  h.Metrics.RequestsTotal.Load(),
-			"requests_ok":     h.Metrics.RequestsOK.Load(),
-			"requests_error":  h.Metrics.RequestsError.Load(),
-			"upstream_429":    h.Metrics.Upstream429.Load(),
-			"queued_total":    h.Metrics.QueuedTotal.Load(),
-			"queue_timeout":   h.Metrics.QueueTimeout.Load(),
-			"queue_overflow":  h.Metrics.QueueOverflow.Load(),
-			"spillovers":      h.Metrics.Spillovers.Load(),
-			"continuations":   h.Metrics.Continuations.Load(),
+			"started_at":        h.Metrics.StartedAt.Format("2006-01-02 15:04:05"),
+			"uptime_sec":        int(time.Since(h.Metrics.StartedAt).Seconds()),
+			"requests_total":    h.Metrics.RequestsTotal.Load(),
+			"requests_ok":       h.Metrics.RequestsOK.Load(),
+			"requests_error":    h.Metrics.RequestsError.Load(),
+			"upstream_429":      h.Metrics.Upstream429.Load(),
+			"queued_total":      h.Metrics.QueuedTotal.Load(),
+			"queue_timeout":     h.Metrics.QueueTimeout.Load(),
+			"queue_overflow":    h.Metrics.QueueOverflow.Load(),
+			"spillovers":        h.Metrics.Spillovers.Load(),
+			"continuations":     h.Metrics.Continuations.Load(),
 			"soft_fail_retries": h.Metrics.SoftFailRetries.Load(),
 			"soft_fail_gave_up": h.Metrics.SoftFailGaveUp.Load(),
 			"resumed_streams":   h.Metrics.ResumedStreams.Load(),
 			// 已进入网关但未走完的转发请求数（区分「客户端没发」与「卡在网关内」）
-			"pending":  h.Metrics.Pending.Load(),
-			"accepted": h.Metrics.Accepted.Load(),
+			"pending":         h.Metrics.Pending.Load(),
+			"accepted":        h.Metrics.Accepted.Load(),
 			"breaker_opened":  h.Metrics.BreakerOpened.Load(),
 			"breaker_revived": h.Metrics.BreakerRevived.Load(),
 			"wait_ms_total":   h.Metrics.WaitMS.Load(),
@@ -1541,7 +1574,7 @@ func (h *Hub) arrivalDensity() map[string]any {
 		"text_rpm":         round2(textRPM),
 		"text_interval_ms": int(textIntervalSec * 1000),
 		// ratio > 1 表示到达更密于节拍 → 多账号真正吃到
-		"ratio": round2(ratio),
+		"ratio":      round2(ratio),
 		"per_second": perSecond,
 	}
 }

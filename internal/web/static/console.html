@@ -868,6 +868,12 @@ function viewSettings(){
       ${fld("s_pfactor","每次 429 的降幅系数", s.penalty_factor??0.8)}
       ${fld("s_floor","校准下限", s.min_learned_factor??0.5)}
       ${fld("s_recover","回升所需连续成功次数", s.recover_successes??20,"number","按成功次数回升，而不是按墙钟 —— 低流量账号也能恢复")}
+      <div><label><input type="checkbox" id="s_rpm_probe_en" ${s.rpm_probe_enabled?"checked":""}> AIMD 自动探测 RPM 上限（实验性）</label>
+        <div class="hint">开启后网关会在连续成功时逐步突破标称 RPM，遇到 429 快速回落；默认关闭。</div></div>
+      ${fld("s_rpm_probe_max","上限倍数", s.rpm_probe_max_factor??3,"number","池因子上限，默认 3.0（最高可到标称的 3 倍），范围 1.0~10.0")}
+      ${fld("s_rpm_probe_step","上探步长", s.rpm_probe_step??0.1,"number","每次上探增加的池因子，默认 0.1")}
+      ${fld("s_rpm_probe_succ","上探成功数", s.rpm_probe_successes??30,"number","触发一次上探所需的连续成功次数，默认 30")}
+      ${fld("s_rpm_probe_pen","429 回落系数", s.rpm_probe_penalty??0.7,"number","探测到 429 时的回落系数，默认 0.7（比常规降幅更狠，快速退出超限区）")}
       ${fld("s_qwait","单请求最长排队（毫秒）", s.queue_max_wait_ms??120000)}
       ${fld("s_qsize","每池最大排队人数", s.queue_max_size??200)}
       ${fld("s_keep","流式心跳间隔（毫秒）", s.keepalive_interval_ms??5000)}
@@ -954,6 +960,9 @@ function bindSettingsEvents(){
       safety_factor:Number(g("s_safety")), pacing_window_sec:Number(g("s_window")),
       calibration_enabled:g("s_cal")==="1", penalty_cooldown_sec:Number(g("s_penalty")),
       penalty_factor:Number(g("s_pfactor")), min_learned_factor:Number(g("s_floor")),
+      rpm_probe_enabled:document.getElementById("s_rpm_probe_en")?document.getElementById("s_rpm_probe_en").checked:false,
+      rpm_probe_max_factor:Number(g("s_rpm_probe_max")), rpm_probe_step:Number(g("s_rpm_probe_step")),
+      rpm_probe_successes:Number(g("s_rpm_probe_succ")), rpm_probe_penalty:Number(g("s_rpm_probe_pen")),
       recover_successes:Number(g("s_recover")), queue_max_wait_ms:Number(g("s_qwait")),
       queue_max_size:Number(g("s_qsize")), keepalive_interval_ms:Number(g("s_keep")),
       image_concurrency:Number(g("s_imconc")), video_max_inflight:Number(g("s_vconc")),
