@@ -565,3 +565,30 @@ func (m *mockAgnes) lastModelOf(path string) string {
 	}
 	return ""
 }
+
+// TestSSEHeartbeatIsValidJSONFrame 回归：流式等待期的心跳必须是合法 data: JSON
+// 帧，不能是 ": ..." 注释行。部分第三方「自定义模型」接入层会把 SSE 流里每一
+// 行都当 JSON 解析，注释会触发 malformed server-sent event JSON。
+func TestSSEHeartbeatIsValidJSONFrame(t *testing.T) {
+	rec := httptest.NewRecorder()
+	writeSSEFrame(rec, rec, map[string]any{
+		"id":      "agnes-hub-keepalive",
+		"object":  "chat.completion.chunk",
+		"choices": []any{map[string]any{"index": 0, "delta": map[string]any{}, "finish_reason": nil}},
+	})
+	out := rec.Body.String()
+	if !strings.HasPrefix(out, "data: ") || !strings.HasSuffix(out, "\n\n") {
+		t.Fatalf("心跳必须是标准 data: 帧，实际 %q", out)
+	}
+	if strings.Contains(out, "\n:") {
+		t.Fatalf("心跳帧不应含注释行，实际 %q", out)
+	}
+	payload := strings.TrimSpace(strings.TrimPrefix(out, "data: "))
+	var chunk map[string]any
+	if err := json.Unmarshal([]byte(payload), &chunk); err != nil {
+		t.Fatalf("心跳 data 必须是合法 JSON：%q（%v）", payload, err)
+	}
+	if chunk["object"] != "chat.completion.chunk" {
+		t.Errorf("心跳对象类型应为 chat.completion.chunk，实际 %v", chunk["object"])
+	}
+}

@@ -16,6 +16,8 @@
 
 - Linux 资产名与自更新匹配规则不一致：`baipiao-hub-linux-*` 不含 `agnes-hub-go` 前缀，导致 Linux / 飞牛端自更新永远返回 `no suitable asset`，只有 Windows 能升级。资产名统一为 `agnes-hub-go-linux-*`
 - 兼容客户端发送 `reasoning_effort: "off"` / `reasoning.effort: "off"`：网关在转发前归一化为上游接受的 `none`，避免 WorkBuddy 等接入方因旧别名被上游 Pydantic 校验 400 拒绝；合法档位与数字原样透传
+- 修复流式「自定义模型」报 `malformed server-sent event JSON`：根因是 `sseFilter.Read()` 在扫到 EOF 时丢弃了 `pending` 中残留的空行，导致吞掉 finish chunk / `[DONE]` 后相邻两个 JSON 帧粘成同一个 `data:` 事件。现在 EOF 前先把残留字节吐干净；同时缓存的 finish chunk 保留完整 `\n\n` 分隔
+- 移除 OpenAI 兼容流与内置聊天代理写入响应体的 `: ...` SSE 注释行（排队提示、账号元信息、续写轮次、心跳）：部分第三方「自定义模型」接入层会把流里每一行都当 JSON 解析，注释行会触发解析失败。排队/账号信息改记日志或走 `X-Agnes-Hub-*` 响应头，心跳改为合法的空 `chat.completion.chunk` 帧
 
 ### Changed
 

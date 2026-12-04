@@ -129,6 +129,12 @@ func TestSSEFilterSwallowsFinishAndDone(t *testing.T) {
 	if f.finishReason != "length" {
 		t.Errorf("finishReason 应记录 length，实际 %q", f.finishReason)
 	}
+	// 回归：缓存的 finish chunk 必须以 \n\n 结尾，否则收尾时与 data: [DONE]
+	// 粘成同一个事件，客户端把 "{...}\n[DONE]" 当 JSON 解析即报
+	// malformed server-sent event JSON。
+	if !strings.HasSuffix(string(f.finish), "\n\n") {
+		t.Errorf("缓存的 finish chunk 必须以空行结尾，实际 %q", f.finish)
+	}
 }
 
 // 搭一个指向 httptest 上游的账号。
@@ -251,8 +257,30 @@ func TestContinuationStream(t *testing.T) {
 	if !strings.Contains(out, `"finish_reason":"stop"`) {
 		t.Errorf("最终 finish 应为 stop：\n%s", out)
 	}
-	if !strings.Contains(out, ": agnes-hub continuation round 1") {
-		t.Errorf("续写处应有 SSE 注释帧：\n%s", out)
+	// 回归：不注入 ": ..." 注释帧。部分第三方客户端会把流里每一行都当 JSON
+	// 解析，注释会触发 malformed server-sent event JSON。
+	if strings.Contains(out, ": agnes-hub") || strings.Contains(out, "\n: ") {
+		t.Errorf("SSE 流里不应出现注释帧：\n%s", out)
+	}
+	// 回归：每个 data: 帧必须以 \n\n 结尾，finish chunk 与 [DONE] 不能粘成
+	// 同一个事件（否则客户端把 "{...}\\n[DONE]" 当 JSON 解析会失败）。
+	frames := strings.Split(strings.TrimSuffix(out, "\n\n"), "\n\n")
+	for i, fr := range frames {
+		if fr == "" {
+			continue
+		}
+		if !strings.HasPrefix(fr, "data: ") {
+			t.Errorf("第 %d 帧不是合法 data: 帧：%q", i, fr)
+			continue
+		}
+		payload := strings.TrimPrefix(fr, "data: ")
+		if payload == "[DONE]" {
+			continue
+		}
+		var chunk map[string]any
+		if err := json.Unmarshal([]byte(payload), &chunk); err != nil {
+			t.Errorf("第 %d 帧 data 不是合法 JSON：%q（%v）", i, payload, err)
+		}
 	}
 	if h.Metrics.Continuations.Load() < 1 {
 		t.Error("续写轮数应被统计")

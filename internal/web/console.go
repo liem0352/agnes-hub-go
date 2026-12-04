@@ -1926,12 +1926,22 @@ func (s *Server) handleChatProxy(w http.ResponseWriter, r *http.Request) {
 		select {
 		case out := <-ch:
 			if out.err != nil {
-				writeSSEComment(w, flusher, "error: "+out.err.Error())
+				writeSSEFrame(w, flusher, map[string]any{
+					"error": map[string]any{"message": out.err.Error(), "type": "baipiao_hub_chat_proxy"}})
+				_, _ = w.Write([]byte("data: [DONE]\n\n"))
+				if flusher != nil {
+					flusher.Flush()
+				}
 				return
 			}
 			raw := out.result.ReadAll()
 			if out.result.Status >= 400 {
-				writeSSEComment(w, flusher, "error: HTTP "+strconv.Itoa(out.result.Status))
+				writeSSEFrame(w, flusher, map[string]any{
+					"error": map[string]any{"message": "upstream HTTP " + strconv.Itoa(out.result.Status), "type": "upstream_error"}})
+				_, _ = w.Write([]byte("data: [DONE]\n\n"))
+				if flusher != nil {
+					flusher.Flush()
+				}
 				return
 			}
 			// 转发上游流
@@ -1940,7 +1950,15 @@ func (s *Server) handleChatProxy(w http.ResponseWriter, r *http.Request) {
 			out.result.Close()
 			return
 		case <-time.After(time.Duration(settings.KeepaliveMS) * time.Millisecond):
-			writeSSEComment(w, flusher, "baipiao-hub chat proxy keepalive")
+			// 心跳用合法空 chunk，不用 ": ..." 注释（严格客户端会解析失败）。
+			writeSSEFrame(w, flusher, map[string]any{
+				"id":      "agnes-hub-keepalive",
+				"object":  "chat.completion.chunk",
+				"created": time.Now().Unix(),
+				"choices": []any{map[string]any{
+					"index": 0, "delta": map[string]any{}, "finish_reason": nil,
+				}},
+			})
 		case <-ctx2.Done():
 			return
 		}

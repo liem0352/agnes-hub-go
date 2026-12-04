@@ -1367,7 +1367,9 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request, item *config.Down
 	}
 	w.WriteHeader(http.StatusOK)
 	flusher, _ := w.(http.Flusher)
-	writeSSEComment(w, flusher, "agnes-hub waiting for rate-limit slot")
+	// 不向 OpenAI 兼容的 SSE body 写 ": ..." 注释行：部分第三方客户端会把流里
+	// 每一行都当 JSON 解析，注释会触发 malformed server-sent event JSON。
+	// 排队状态只记日志；连接活跃由 HTTP keep-alive 与 X-Accel-Buffering: no 保证。
 
 	ticker := time.NewTicker(keepalive)
 	defer ticker.Stop()
@@ -1392,8 +1394,10 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request, item *config.Down
 				s.logUsageError(item, decision, opts.PoolClass, opts.Path, true, result.Account, result.WaitMS, result.Attempts, decision.Prompt.Text, result.Status, string(raw))
 				return
 			}
-			writeSSEComment(w, flusher, fmt.Sprintf("baiPiao-hub account=%s wait_ms=%d attempts=%d model=%s",
-				safeHeader(result.Account.Name), result.WaitMS, result.Attempts, result.ModelUsed))
+			// 元信息只记日志（finishStream 快路径另经 X-Agnes-Hub-* 响应头返回），
+			// 不再往 SSE body 注入 ": ..." 注释，避免严格客户端解析失败。
+			log.Printf("[stream] account=%s wait_ms=%d attempts=%d model=%s",
+				safeHeader(result.Account.Name), result.WaitMS, result.Attempts, result.ModelUsed)
 			// Responses 桥接：把 Chat SSE 流实时翻译成 Responses 事件流再吐给客户端。
 			stream := result.Stream
 			if isResponsesBridge(r.Context()) {
@@ -1406,7 +1410,22 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request, item *config.Down
 			s.logUsageFull(item, decision, opts.PoolClass, opts.Path, true, result.Account, result.WaitMS, result.Attempts, decision.Prompt.Text)
 			return
 		case <-ticker.C:
-			writeSSEComment(w, flusher, "agnes-hub waiting for rate-limit slot")
+			// 心跳改为合法的 OpenAI 空 chunk（data: 帧），不再是 ": ..." 注释行。
+			// 部分第三方「自定义模型」接入层会把流里的注释行也当 JSON 解析，
+			// 从而报 malformed server-sent event JSON；空 chunk 是标准帧，
+			// delta={} 不含内容，所有兼容客户端都能安全跳过。
+			// Responses 桥接路径协议不同，不注入 chat chunk，避免污染事件流。
+			if !isResponsesBridge(r.Context()) {
+				writeSSEFrame(w, flusher, map[string]any{
+					"id":      "agnes-hub-keepalive",
+					"object":  "chat.completion.chunk",
+					"created": time.Now().Unix(),
+					"model":   opts.RequiredModel,
+					"choices": []any{map[string]any{
+						"index": 0, "delta": map[string]any{}, "finish_reason": nil,
+					}},
+				})
+			}
 		case <-ctx.Done():
 			// 与首字节等待窗口（上方 1326 处）同款泄漏：客户端在「心跳等待」期间
 			// 断开时，relay.Do 仍会把 *Result 推入带缓冲的 ch 而无人消费 → 上游连接
@@ -1486,13 +1505,6 @@ func (fw *flushWriter) Write(p []byte) (int, error) {
 		fw.f.Flush()
 	}
 	return n, err
-}
-
-func writeSSEComment(w io.Writer, f http.Flusher, text string) {
-	_, _ = w.Write([]byte(": " + text + "\n\n"))
-	if f != nil {
-		f.Flush()
-	}
 }
 
 func writeSSEFrame(w io.Writer, f http.Flusher, payload any) {

@@ -23,7 +23,6 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -400,7 +399,10 @@ func (f *sseFilter) fill() bool {
 				}
 				if fr, _ := c["finish_reason"].(string); fr != "" {
 					f.finishReason = fr
-					f.finish = append([]byte(line), '\n')
+					// 必须保留完整的 SSE 事件分隔（\n\n）：收尾时这段 finish chunk
+					// 会和 data: [DONE] 直接拼接，若只有一个 \n，两者会被客户端
+					// 当成同一个事件、data 字段拼成 "{...}\n[DONE]" 后 JSON 解析失败。
+					f.finish = append([]byte(line), '\n', '\n')
 					if fr != "length" && blocksContent[fr] {
 						f.blocked = true
 					}
@@ -421,7 +423,16 @@ func (f *sseFilter) Read(p []byte) (int, error) {
 			return 0, io.EOF
 		}
 		if !f.fill() {
-			return 0, io.EOF
+			// 关键：fill() 在扫到 EOF 时可能仍在 pending 里留下残留字节——
+			// 典型是吞掉 finish chunk / [DONE] 后它们各自后面的空行（\n）。
+			// 若此时直接返回 EOF，这些空行被丢弃，上一个内容帧就只剩单个 \n，
+			// 续写下一轮的首帧会紧贴上来，两个 JSON 被拼进同一个 data: 事件，
+			// 客户端解析即报 malformed server-sent event JSON。
+			// 故先把残留吐干净，再在后续调用里返回 EOF。
+			if len(f.pending) == 0 {
+				return 0, io.EOF
+			}
+			break
 		}
 	}
 	n := copy(p, f.pending)
@@ -556,12 +567,10 @@ func (c *continuationStream) Read(p []byte) (int, error) {
 			if c.round == 1 && c.h != nil {
 				c.h.Metrics.ResumedStreams.Add(1)
 			}
-			// SSE 注释帧：对客户端不可见，但让连接保持活跃并便于抓包观察
-			comment := fmt.Sprintf(": agnes-hub continuation round %d\n\n", c.round)
-			if len(p) >= len(comment) {
-				copy(p, comment)
-				return len(comment), nil
-			}
+			// 不写 ": ..." SSE 注释帧。注释行虽符合 SSE 规范，但部分第三方
+			// 客户端（含一些「自定义模型」接入层）会把流里每一行都当 JSON 解析，
+			// 遇到注释就报 malformed server-sent event JSON。续写信息只记 Metrics，
+			// 不污染 OpenAI 兼容的 data: 帧序列。
 			continue
 		}
 		// 收尾：必须给客户端一个规范的结束信号。
