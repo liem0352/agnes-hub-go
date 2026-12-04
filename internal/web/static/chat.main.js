@@ -17,6 +17,26 @@ function timeAgo(ts) { const s = Math.floor(Date.now() / 1000) - ts; if (s < 60)
 
 const state = { tab: "chat", session: null, keys: [], accounts: [], activeKey: null, chatLogs: [], curHistoryId: null, messages: [], model: "agnes-3.0-flash", sending: false, imJobId: null };
 
+// 全部图标用内联 SVG，避免 emoji 在不同系统上的字形差异。
+const ICONS = {
+  chat:'<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 4.5h14v9H8l-4 3v-3H3z"/><path d="M6.5 8.5h7M6.5 11h4.5"/></svg>',
+  image:'<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2.5" y="3" width="15" height="14" rx="2"/><circle cx="7" cy="7.5" r="1.5"/><path d="M3 15l4.5-4.5 3 3 2.5-2 4 4"/></svg>',
+  video:'<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2.5" y="4" width="11" height="12" rx="2"/><path d="M13.5 9l4-2.5v7l-4-2.5z"/></svg>',
+  history:'<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3.5 10a6.5 6.5 0 1 0 2-4.7"/><path d="M3.5 3.5V7H7"/><path d="M10 6.5V10l2.5 1.5"/></svg>',
+  settings:'<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="2.6"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4"/></svg>',
+  back:'<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12.5 4.5L7 10l5.5 5.5"/></svg>',
+  close:'<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 5l10 10M15 5L5 15"/></svg>',
+  menu:'<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 5h14M3 10h14M3 15h14"/></svg>'
+};
+const AUTH_ASIDE = `
+  <div class="auth-aside">
+    <div class="auth-aside-inner">
+      <h2>一个入口，<br>完成对话、生图与生视频。</h2>
+      <p>沿用控制台的账号池与 FIFO 节拍。客户端只管发请求，网关负责排队、换号与重试。</p>
+      <div class="auth-facts"><span>统一模型入口</span><span>多账号聚合</span><span>本地运行</span></div>
+    </div>
+  </div>`;
+
 /* ==================== LOGIN ==================== */
 async function checkSession(){
   try{
@@ -60,16 +80,18 @@ async function checkChatAuth(){
 
 function renderChatPasswordLogin(){
   document.getElementById("app").innerHTML=`
-  <div class="login">
-    <div class="card">
-      <h1>Agnes AI 助手</h1>
-      <p class="muted">AI 对话 · 生图 · 生视频</p>
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <div class="auth-brand"><img src="/logo.png" alt="agnes-hub-go">
+        <div><h1>agnes-hub-go</h1><p>对话 · 生图 · 生视频</p></div>
+      </div>
       <div id="toast" class="hide"></div>
       <label>Chat 访问密码</label>
       <input id="chatPw" type="password" placeholder="请输入 Chat 访问密码">
-      <div style="margin-top:12px"><button class="primary" id="btnChatLogin">登录</button></div>
+      <div style="margin-top:14px"><button class="primary" id="btnChatLogin">登录</button></div>
       <div class="hint">请输入管理员设置的 Chat 访问密码</div>
     </div>
+    ${AUTH_ASIDE}
   </div>`;
   document.getElementById("btnChatLogin").onclick=async()=>{
     try{
@@ -84,16 +106,18 @@ function renderChatPasswordLogin(){
 
 function renderAdminLogin(){
   document.getElementById("app").innerHTML=`
-  <div class="login">
-    <div class="card">
-      <h1>Agnes AI 助手</h1>
-      <p class="muted">AI 对话 · 生图 · 生视频</p>
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <div class="auth-brand"><img src="/logo.png" alt="agnes-hub-go">
+        <div><h1>agnes-hub-go</h1><p>对话 · 生图 · 生视频</p></div>
+      </div>
       <div id="toast" class="hide"></div>
       <label>管理员密码</label>
       <input id="adminPw" type="password" placeholder="请输入管理员密码">
-      <div style="margin-top:12px"><button class="primary" id="btnAdminLogin">登录</button></div>
+      <div style="margin-top:14px"><button class="primary" id="btnAdminLogin">登录</button></div>
       <div class="hint">请输入安装时设置的管理员密码</div>
     </div>
+    ${AUTH_ASIDE}
   </div>`;
   document.getElementById("btnAdminLogin").onclick=async()=>{
     try{
@@ -109,16 +133,18 @@ function renderAdminLogin(){
 
 function renderLogin(){
   document.getElementById("app").innerHTML=`
-  <div class="login">
-    <div class="card">
-      <h1>Agnes AI 助手</h1>
-      <p class="muted">AI 对话 · 生图 · 生视频</p>
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <div class="auth-brand"><img src="/logo.png" alt="agnes-hub-go">
+        <div><h1>agnes-hub-go</h1><p>对话 · 生图 · 生视频</p></div>
+      </div>
       <div id="toast" class="hide"></div>
       <label>访问密码</label>
       <input id="pw" type="password" placeholder="请输入访问密码">
-      <div style="margin-top:12px"><button class="primary" id="btnLogin">登录</button></div>
+      <div style="margin-top:14px"><button class="primary" id="btnLogin">登录</button></div>
       <div class="hint">访问密码由控制台设置；未设置则直接进入</div>
     </div>
+    ${AUTH_ASIDE}
   </div>`;
   document.getElementById("btnLogin").onclick=async()=>{
     try{
@@ -135,21 +161,26 @@ function renderLogin(){
 function renderApp(){
   document.getElementById("app").innerHTML=`
   <div class="topbar">
-    <h1><img class="logo" src="/logo.png" alt="Agnes">Agnes AI 助手</h1>
+    <button class="sm" id="btnHamburger" aria-label="打开历史记录">${ICONS.menu}</button>
+    <h1><img class="logo" src="/logo.png" alt="agnes-hub-go">agnes-hub-go <span class="muted" style="font-weight:400">/ 对话</span></h1>
     <span id="topbarInfo" class="topbar-info">加载中...</span>
-    <button class="sm" id="btnRefresh">刷新</button>
-    <button class="sm danger" id="btnLogout">退出</button>
+    <div class="topbar-actions">
+      <button class="sm" id="btnRefresh">刷新</button>
+      <button class="sm danger" id="btnLogout">退出</button>
+    </div>
   </div>
   <div class="chat-layout">
-    <div class="chat-main">
-      <div class="tabs">
-        <button data-tab="chat" class="on" id="tabChat">💬 对话</button>
-        <button data-tab="image" id="tabImage">🎨 生图</button>
-        <button data-tab="video" id="tabVideo">🎬 生视频</button>
+    <nav class="mode-rail">
+      <div class="tabs" id="tabs">
+        <button data-tab="chat" class="on" id="tabChat">${ICONS.chat}<span>对话</span></button>
+        <button data-tab="image" id="tabImage">${ICONS.image}<span>生图</span></button>
+        <button data-tab="video" id="tabVideo">${ICONS.video}<span>生视频</span></button>
       </div>
+    </nav>
+    <div class="chat-main">
       <div id="chatView" class="msg-list"></div>
-      <div id="imageView" class="hide" style="padding:16px;overflow-y:auto;flex:1"></div>
-      <div id="videoView" class="hide" style="padding:16px;overflow-y:auto;flex:1"></div>
+      <div id="imageView" class="work-view hide"></div>
+      <div id="videoView" class="work-view hide"></div>
       <div id="inputArea" class="input-area">
         <div class="setting-row" style="margin-bottom:8px">
           <div class="setting-group" style="max-width:260px">
@@ -162,18 +193,19 @@ function renderApp(){
           </div>
         </div>
         <div class="input-row">
-          <input id="textInput" class="msg-input" placeholder="输入消息... (Enter 发送，Shift+Enter 换行)" rows="3">
+          <input id="textInput" class="msg-input" placeholder="输入消息（Enter 发送，Shift+Enter 换行）" rows="3">
           <button class="primary send-btn" id="btnSend">发送</button>
         </div>
       </div>
     </div>
-    <div class="sidebar">
-      <h3>📋 历史记录</h3>
+    <aside class="sidebar" id="sidebar">
+      <h3>${ICONS.history}历史记录</h3>
       <div id="historyList"></div>
       <div id="imgHistory" class="hide"></div>
       <div id="vidHistory" class="hide"></div>
-    </div>
+    </aside>
   </div>
+  <div class="overlay" id="sidebarOverlay"></div>
   <div id="toast" class="hide"></div>`;
 
   // Load accounts (auto-pool, no manual key selection)
@@ -235,6 +267,9 @@ function switchTab(tab){
   document.getElementById("historyList").classList.toggle("hide",tab!=="chat");
   document.getElementById("imgHistory").classList.toggle("hide",tab!=="image");
   document.getElementById("vidHistory").classList.toggle("hide",tab!=="video");
+  const sidebar=document.getElementById("sidebar"), overlay=document.getElementById("sidebarOverlay");
+  if(sidebar) sidebar.classList.remove("open");
+  if(overlay) overlay.classList.remove("show");
 }
 
 /* ==================== CHAT ==================== */
@@ -342,12 +377,12 @@ function renderImageView(){
   const view=document.getElementById("imageView");
   view.innerHTML=`
     <div class="card">
-      <h3 style="margin:0 0 12px;font-size:15px">🎨 AI 生图</h3>
+      <h3>${ICONS.image}AI 生图</h3>
       <label>提示词</label>
       <textarea id="imgPrompt" placeholder="描述你想生成的图片... 例如：一只可爱的猫咪在夕阳下奔跑"></textarea>
       
       <div class="img-settings" style="margin-top:14px">
-        <h4>⚙️ 生成设置</h4>
+        <h4>${ICONS.settings}生成设置</h4>
         <div class="setting-row">
           <div class="setting-group">
             <label>图片比例</label>
@@ -387,7 +422,7 @@ function renderImageView(){
       </div>
       
       <div style="margin-top:12px">
-        <button class="primary" id="btnGenImg" style="width:100%">🖼️ 开始生成</button>
+        <button class="primary" id="btnGenImg" style="width:100%">开始生成</button>
       </div>
       <div id="imgResult" style="margin-top:16px"></div>
     </div>`;
@@ -436,7 +471,7 @@ function renderVideoView(){
   const view=document.getElementById("videoView");
   view.innerHTML=`
     <div class="card">
-      <h3 style="margin:0 0 12px;font-size:15px">🎬 AI 生视频</h3>
+      <h3>${ICONS.video}AI 生视频</h3>
       <label>提示词</label>
       <textarea id="vidPrompt" placeholder="描述你想生成的视频... 例如：夕阳下的海滩，海浪轻拍沙滩"></textarea>
       
@@ -446,7 +481,7 @@ function renderVideoView(){
           <option value="agnes-auto">agnes-auto (自动选择)</option>
           <option value="agnes-video-v2.0">agnes-video-v2.0</option>
         </select>
-        <button class="primary" id="btnGenVid">🎥 提交生成</button>
+        <button class="primary" id="btnGenVid">提交生成</button>
       </div>
       <div id="vidResult" style="margin-top:16px"></div>
     </div>`;
@@ -466,11 +501,11 @@ async function generateVideo(){
     });
     const jobId=resp.job_id||resp.id;
     if(jobId){
-      result.innerHTML=`<div class="banner good">✅ 视频已提交生成！任务 ID: ${esc(jobId)}</div>`;
+      result.innerHTML=`<div class="banner good">视频已提交生成，任务 ID：${esc(jobId)}</div>`;
       pollVideo(jobId,result);
     }
   }catch(e){
-    result.innerHTML=`<div class="banner bad">❌ ${esc(e.message)}</div>`;
+    result.innerHTML=`<div class="banner bad">生成失败：${esc(e.message)}</div>`;
   }
 }
 
@@ -482,12 +517,12 @@ async function pollVideo(jobId,resultEl){
         resultEl.innerHTML+=`<div class="video-wrap"><video controls src="${esc(resp.video_url)}"></video></div>`;
         return;
       }else if(resp.status==="failed"){
-        resultEl.innerHTML+=`<div class="banner bad">❌ 生成失败: ${esc(resp.error||"未知错误")}</div>`;
+        resultEl.innerHTML+=`<div class="banner bad">生成失败：${esc(resp.error||"未知错误")}</div>`;
         return;
       }
       setTimeout(poll,3000);
     }catch(e){
-      resultEl.innerHTML+=`<div class="banner warn">⚠️ 轮询错误: ${esc(e.message)}</div>`;
+      resultEl.innerHTML+=`<div class="banner warn">轮询出错：${esc(e.message)}</div>`;
     }
   };
   setTimeout(poll,3000);
@@ -517,7 +552,7 @@ function renderHistory(){
     }else{
       const items=state.chatLogs.slice(0,50).map(j=>`
         <div class="history-item" onclick="showChatLog('${esc(j.id)}')">
-          <button class="del" title="删除" onclick="event.stopPropagation();deleteChatLog('${esc(j.id)}')">×</button>
+          <button class="del" title="删除" onclick="event.stopPropagation();deleteChatLog('${esc(j.id)}')">${ICONS.close}</button>
           <div class="muted">${timeAgo(j.created_at)} · ${esc((j.model||"").substring(0,18))}</div>
           <div>${esc((j.prompt||"").substring(0,40))}</div>
         </div>`).join("");
@@ -529,7 +564,7 @@ function renderHistory(){
   if(imgList&&state.imgJobs){
     const items=(state.imgJobs.slice(-20).reverse()).map(j=>`
       <div class="history-item" onclick="showImgJob('${esc(j.job_id)}')">
-        <button class="del" title="删除" onclick="event.stopPropagation();deleteImgJob('${esc(j.job_id)}')">×</button>
+        <button class="del" title="删除" onclick="event.stopPropagation();deleteImgJob('${esc(j.job_id)}')">${ICONS.close}</button>
         <div class="muted">${timeAgo(j.created_at)}</div>
         <div>${esc((j.prompt||"").substring(0,40))}</div>
         <div class="tag ok">${esc(j.status)}</div>
@@ -539,7 +574,7 @@ function renderHistory(){
   if(vidList&&state.vidJobs){
     const items=(state.vidJobs.slice(-20).reverse()).map(j=>`
       <div class="history-item">
-        <button class="del" title="删除" onclick="event.stopPropagation();deleteVidJob('${esc(j.job_id)}')">×</button>
+        <button class="del" title="删除" onclick="event.stopPropagation();deleteVidJob('${esc(j.job_id)}')">${ICONS.close}</button>
         <div class="muted">${timeAgo(j.created_at)}</div>
         <div>${esc((j.prompt||"").substring(0,40))}</div>
         <div class="tag ${j.status==='completed'?'ok':j.status==='failed'?'warn':''}">${esc(j.status)}</div>
@@ -592,7 +627,7 @@ async function showImgJob(jobId){
     const resp=await api(`/api/image-jobs/${jobId}`);
     const view=document.getElementById("imageView");
     view.innerHTML=`
-      <button class="sm" onclick="switchTab('image')">← 返回</button>
+      <button class="sm" onclick="switchTab('image')" style="display:inline-flex;align-items:center;gap:6px">${ICONS.back}返回</button>
       <h3>图片任务: ${esc(jobId)}</h3>
       <p class="muted">模型: ${esc(resp.model||"?")} · 状态: ${esc(resp.status||"?")}</p>
       <img src="${esc(resp.url||"")}" style="max-width:100%;border-radius:8px;margin-top:10px">`;

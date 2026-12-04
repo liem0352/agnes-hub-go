@@ -53,7 +53,7 @@ __pycache__/
 *.log
 server.err
 throughput_probe_result.json
-console-preview.png
+*-preview.png
 
 # ---------------------------------------------------------------------------
 # Windows 托盘宿主（C#）的中间编译产物；源码在 tray/，产物由 tools/build_tray.py 生成

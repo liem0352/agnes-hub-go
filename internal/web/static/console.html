@@ -801,7 +801,7 @@ function editAccountModal(acc){
   <div class="modal-back" onclick="if(event.target===this)closeModal()">
     <div class="modal">
       <div class="spread"><h2>编辑账号 · ${esc(acc.name)}</h2>
-        <button class="sm" onclick="closeModal()">✕</button></div>
+        <button class="sm" onclick="closeModal()">关闭</button></div>
       <div class="grid">
         <div><label>名称</label><input id="eName" value="${esc(acc.name)}"></div>
         <div><label>API Key（留空 = 保留原 Key）</label><input id="eKey" placeholder="留空保留原 Key"></div>
@@ -1005,8 +1005,8 @@ function showUserRequest(i){
     <div class="modal-back" onclick="if(event.target===this)closeModal()">
       <div class="modal reqbox">
         <div class="spread"><h2>用户提出的完整请求</h2>
-          <button class="sm" onclick="closeModal()">✕</button></div>
-        ${truncated?`<div class="trunc">⚠ 该字段在落盘时已被截断到上限（仅保留前 N 字节），完整原文未持久化；以下为已保留部分。</div>`:""}
+          <button class="sm" onclick="closeModal()">关闭</button></div>
+        ${truncated?`<div class="trunc">注意：该字段在落盘时已被截断到上限（仅保留前 N 字节），完整原文未持久化；以下为已保留部分。</div>`:""}
         <div class="bar">
           <button class="sm" onclick="copyUserRequest(${i})">复制全文</button>
           <span class="muted" style="font-size:12px">${(raw.length/1024).toFixed(1)} KB</span>
@@ -1710,7 +1710,7 @@ function viewAbout(){
       <button class="sm" id="btnChk">检查更新</button>
       <button class="sm primary" id="btnApply">立即更新</button>
       <a class="muted" style="font-size:12px" target="_blank" rel="noopener noreferrer"
-         href="https://github.com/liem0352/agnes-hub-go/releases">查看全部版本 ↗</a>
+         href="https://github.com/liem0352/agnes-hub-go/releases">查看全部版本</a>
     </div>
   </div>
   <div class="card">
