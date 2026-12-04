@@ -300,6 +300,7 @@ hr{border:none;border-top:1px solid var(--line);margin:16px 0}
 .live-card h3{font-size:13px;color:var(--ink);margin-bottom:2px}
 .live-card .sub2{color:var(--faint);font-size:12px;margin-bottom:10px}
 .live-canvas{width:100%;height:138px;display:block;background:#fff;border:1px solid #edf2f1;border-radius:10px}
+.live-canvas-share{height:92px}
 .live-readout{display:flex;flex-wrap:wrap;gap:18px;margin-top:10px}
 .live-readout b{font-size:18px;font-weight:650;font-family:var(--mono)}
 .live-readout span{font-size:11px;color:var(--muted);display:block}
@@ -1361,8 +1362,8 @@ function liveSection(){
     </div>
     <div class="live-card live-card-accounts">
       <h3>① 多账号分配 <span class="muted" style="font-weight:400;font-size:12px">（各账号完成的请求占比）</span></h3>
-      <div class="sub2">Y 轴 = 账号名，X 轴 = 该账号在窗口内完成的请求占比；条形长度每秒平滑滑动，一眼看出「活都让谁干了」。某个条消失 = 该账号被限流 / 冷却 / 熔断中。</div>
-      <canvas class="live-canvas" id="cvAcc"></canvas>
+      <div class="sub2">一条 0~100% 的堆叠占比条：每段颜色对应一个账号，段宽 = 该账号在窗口内完成的请求占比；每秒平滑滑动。某段消失 = 该账号被限流 / 冷却 / 熔断中，具体名称与占比见下方图例。</div>
+      <canvas class="live-canvas live-canvas-share" id="cvAcc"></canvas>
       <div class="live-legend" id="lgAcc"></div>
     </div>
     <div class="live-card live-card-load">
@@ -1450,14 +1451,16 @@ function drawLines(cv, series, opts){
 //
 // 条形长度用缓动插值向最新采样值滑动：数据每秒更新一次，但视觉上是连续滑动的动画，
 // 不会每秒硬跳。行数随账号数自适应，行高不足时压缩条高、隐藏数值避免文字叠行。
-function drawAccountBars(cv, meta, cols, events){
+function drawAccountBars(cv, meta, cols){
   const {ctx,w,h}=setupCanvas(cv);
   const rows=(meta||[]).length;
   if(!rows){ emptyHint(cv,"采样中…"); return; }
 
-  const padT=8, padB=18, padR=46;
-  const padL=Math.max(54, Math.min(116, Math.round(w*0.22)));
-  const plotW=Math.max(20, w-padL-padR), plotH=Math.max(20, h-padT-padB);
+  // 账号数可能很多，横条逐行会压成一团；改成一条 0~100% 的堆叠占比条。
+  const padL=18, padR=18, padT=14, padB=26;
+  const plotW=Math.max(20, w-padL-padR);
+  const barH=Math.max(22, Math.min(34, h-padT-padB-14));
+  const barY=padT;
 
   // 窗口内各账号完成总量 → 占比
   const sums=new Array(rows).fill(0);
@@ -1465,75 +1468,50 @@ function drawAccountBars(cv, meta, cols, events){
   const total=sums.reduce((a,b)=>a+b,0);
   const shares=sums.map(v=> total>0 ? v/total : 0);
 
-  // 缓动：当前显示值向目标值滑动（首帧直接对齐，避免从 0 长出来）
+  // 缓动：占比每秒更新一次，视觉上连续滑动；首帧直接对齐。
   if(!LIVE.barCur || LIVE.barCur.length!==rows){ LIVE.barCur=shares.slice(); }
   let moving=false;
   for(let k=0;k<rows;k++){
     const d=shares[k]-LIVE.barCur[k];
-    if(Math.abs(d)>=0.001){ moving=true; LIVE.barCur[k]+=d*0.28; }
+    if(Math.abs(d)>=0.0008){ moving=true; LIVE.barCur[k]+=d*0.28; }
     else { LIVE.barCur[k]=shares[k]; }
   }
   LIVE.barMoving=moving;
 
-  const peak=shares.reduce((a,b)=>Math.max(a,b),0);
-  const xMax=Math.max(0.25, Math.min(1, Math.ceil((peak+0.02)*10)/10));
-  const xAt=v=>padL+Math.min(1,Math.max(0,v/xMax))*plotW;
+  // 轨道
+  ctx.fillStyle="#e8f0ef";
+  if(typeof ctx.roundRect==="function"){ ctx.beginPath(); ctx.roundRect(padL,barY,plotW,barH,8); ctx.fill(); }
+  else { ctx.fillRect(padL,barY,plotW,barH); }
 
-  // 竖向网格 + x 轴百分比刻度
+  // 堆叠段：每段代表一个账号在窗口内完成的请求占比
+  let acc=0;
+  ctx.textBaseline="middle"; ctx.textAlign="center";
+  for(let k=0;k<rows;k++){
+    const v=LIVE.barCur[k]||0;
+    if(v<=0.0005) continue;
+    const x0=padL+acc*plotW;
+    const segW=Math.max(0, v*plotW-2);
+    ctx.fillStyle=meta[k].color||"#0f8b8d";
+    if(typeof ctx.roundRect==="function"){
+      ctx.beginPath(); ctx.roundRect(x0,barY,segW,barH,4); ctx.fill();
+    }else{ ctx.fillRect(x0,barY,segW,barH); }
+    if(segW>=36){
+      ctx.fillStyle="#fff"; ctx.font="600 11px sans-serif";
+      ctx.fillText(Math.round(v*100)+"%", x0+segW/2, barY+barH/2);
+    }
+    acc+=v;
+  }
+
+  // X 轴刻度明确为 0~100%，与「完成请求占比」语义一致
   ctx.font="10px sans-serif"; ctx.textBaseline="top"; ctx.textAlign="center";
   for(let g=0;g<=4;g++){
-    const v=xMax*g/4, x=xAt(v);
-    ctx.strokeStyle="rgba(140,140,140,.22)"; ctx.lineWidth=1;
-    ctx.beginPath(); ctx.moveTo(x,padT); ctx.lineTo(x,padT+plotH); ctx.stroke();
-    ctx.fillStyle=inkColor(); ctx.globalAlpha=.6;
-    ctx.fillText(Math.round(v*100)+"%", x, padT+plotH+3);
+    const x=padL+plotW*g/4;
+    ctx.strokeStyle="rgba(93,116,118,.35)"; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(x,barY+barH+4); ctx.lineTo(x,barY+barH+8); ctx.stroke();
+    ctx.fillStyle=inkColor(); ctx.globalAlpha=.75;
+    ctx.fillText((g*25)+"%", x, barY+barH+9);
     ctx.globalAlpha=1;
   }
-
-  const rowH=plotH/rows;
-  const barH=Math.max(5, Math.min(18, rowH-3));
-  // 账号多时行高变小：字号跟着缩，低于 13px 就只留条不写数字，避免文字叠行
-  const fs=Math.max(8, Math.min(11, Math.round(rowH-3)));
-  const showVal=rowH>=13;
-  ctx.textBaseline="middle";
-  for(let k=0;k<rows;k++){
-    const y=padT+rowH*(k+0.5);
-    const v=LIVE.barCur[k]||0;
-    const bw=v>0?Math.max(2, v/xMax*plotW):0;
-
-    // 条形
-    if(bw>0){
-      ctx.fillStyle=meta[k].color||"#2f6fd6";
-      ctx.globalAlpha=.85;
-      if(typeof ctx.roundRect==="function"){ ctx.beginPath(); ctx.roundRect(padL, y-barH/2, bw, barH, 3); ctx.fill(); }
-      else { ctx.fillRect(padL, y-barH/2, bw, barH); }
-      ctx.globalAlpha=1;
-    }
-
-    // Y 轴账号名（窗口内零产出的账号淡显，一眼区分「没干活」）
-    ctx.textAlign="right"; ctx.fillStyle=inkColor(); ctx.globalAlpha=(sums[k]>0?1:.45);
-    ctx.font="600 "+fs+"px sans-serif";
-    let nm=meta[k].name||meta[k].id||"";
-    if(nm.length>10) nm=nm.slice(0,9)+"…";
-    ctx.fillText(nm, padL-6, y);
-
-    // 右侧数值
-    if(showVal){
-      ctx.textAlign="left"; ctx.font=fs+"px sans-serif";
-      ctx.globalAlpha=.8;
-      ctx.fillText(Math.round(v*100)+"%", padL+bw+5, y);
-      ctx.globalAlpha=1;
-    }
-  }
-
-  // 事件刻度：429（红）/ 熔断（橙）
-  const n=cols.length;
-  (events||[]).forEach((e,i)=>{
-    if(!e) return;
-    const x=padL+(n>1? (i/(n-1))*plotW : 0);
-    ctx.fillStyle=(e&1)?"#d64545":"#e08a1e";
-    ctx.fillRect(x-1, h-padB+3, 2, 6);
-  });
 }
 
 // liveAccCols 把采样点里的每账号 done_delta 摊平成「每列 × 每账号」矩阵。
@@ -1612,7 +1590,7 @@ function drawLive(){
   const lt=sums.reduce((a,b)=>a+b,0)||0;
   document.getElementById("lgAcc").innerHTML = meta.map((m,i)=>{
     const pct = lt>0 ? Math.round((sums[i]||0)/lt*100) : 0;
-    return `<span class="lg"><i style="background:${m.color}"></i>${esc(m.name||m.id)} ${pct}%</span>`;
+    return `<span class="lg"><i style="background:${m.color}"></i>${esc(m.name||m.id||("账号"+(i+1)))} ${pct}%</span>`;
   }).join("") || `<span class="muted">还没有账号</span>`;
 }
 
