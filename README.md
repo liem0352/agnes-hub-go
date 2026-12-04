@@ -1,11 +1,11 @@
-<p align="center">
-  <img src="assets/logo.png" width="88" alt="agnes-hub-go">
-</p>
-
 # agnes-hub-go
 
+<p align="center">
+  <img src="./assets/readme/hero.svg" width="100%" alt="agnes-hub-go：多账号聚合中转与 RPM 限流排队网关。右侧对比令牌桶、固定窗口与 FIFO 节拍三种放行形态，FIFO 的相邻间隔恒定">
+</p>
+
 **Agnes AI 的多账号聚合中转 + RPM 限流排队网关。**
-把「20 RPM 硬墙 → 弹超限提示 → 无人值守任务断线」变成「网关自己排队，客户端永远拿不到 429」。
+把多个独立账号聚合成线性可扩容的池，按模态（文本 / 生图 / 生视频）分工承载各自的 RPM。
 
 [![release](https://github.com/liem0352/agnes-hub-go/actions/workflows/release.yml/badge.svg)](https://github.com/liem0352/agnes-hub-go/actions/workflows/release.yml)
 [![ci](https://github.com/liem0352/agnes-hub-go/actions/workflows/ci.yml/badge.svg)](https://github.com/liem0352/agnes-hub-go/actions/workflows/ci.yml)
