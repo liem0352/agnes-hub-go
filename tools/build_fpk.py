@@ -532,7 +532,9 @@ def prepare():
         f.write("\n")
     _make_square_icon(os.path.join(ROOT, "assets", "ICON_256.PNG"),
                       os.path.join(ui_img_dir, "icon-256.png"), 256)
-    _make_square_icon(os.path.join(ROOT, "assets", "ICON_256.PNG"),
+    # 64px 直接用 ICON.PNG：_make_square_icon 在没有 Pillow 的环境（CI 就是）
+    # 会退化成「原图拷贝」，从 256 拷过去会得到一个 256px 的 icon-64.png。
+    _make_square_icon(os.path.join(ROOT, "assets", "ICON.PNG"),
                       os.path.join(ui_img_dir, "icon-64.png"), 64)
 
 

@@ -138,7 +138,7 @@ agnes-hub-go/
 ├── assets/
 │   ├── ICON.PNG                飞牛应用中心列表图标（64×64）
 │   ├── ICON_256.PNG            飞牛应用详情页图标（256×256）
-│   └── logo_baipiao.png        Logo 源文件
+│   └── logo.png                Logo 源文件（512×512）
 └── data/                       运行期数据（首次启动自动创建，勿提交）
 ```
 
