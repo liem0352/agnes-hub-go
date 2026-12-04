@@ -1,0 +1,113 @@
+# 更新日志
+
+本文件记录所有值得注意的变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
+版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
+
+## [Unreleased]
+
+### Added
+
+- GitHub Actions 发版流水线（`.github/workflows/release.yml`）：推 tag 自动跑测试、交叉编译、打包 fpk/zip、发布 Release
+- CI 流水线（`.github/workflows/ci.yml`）：Ubuntu + Windows 双平台 vet / test / 三平台交叉编译验证
+- `SHA256SUMS.txt` 随 Release 发布，支持离线校验产物
+- 社区规范文件：`LICENSE`、`SECURITY.md`、`CONTRIBUTING.md`、`CODE_OF_CONDUCT.md`、Issue / PR 模板、`.editorconfig`、`.gitattributes`
+
+### Fixed
+
+- Linux 资产名与自更新匹配规则不一致：`baipiao-hub-linux-*` 不含 `agnes-hub-go` 前缀，导致 Linux / 飞牛端自更新永远返回 `no suitable asset`，只有 Windows 能升级。资产名统一为 `agnes-hub-go-linux-*`
+
+### Changed
+
+- `.gitignore` 排除 `.workbuddy/` 开发笔记与探测产物，不再跟踪内部运维记录
+
+## [1.1.1] - 2026-12-04
+
+基线为功能完整的 master 线（含韧性层与截断续写），不是删功能的 v1.1.0 分支。
+
+### Added
+
+- **AIMD 自适应 RPM 上限探测**（默认关闭）：免费账号实测密集连打 20 次无 429，标称 10 RPM 偏保守。
+  开启后连续成功加性上探突破标称上限（上限 `rpm_probe_max_factor`，默认 3.0），遇 429 乘性快速回落。
+  只作用于 `free` / `text` 池，不污染 image / video / enterprise。
+- **`/v1/responses` 智能路由**：`auto`（默认，探测上游端点后决定透传或转换）/ `passthrough` / `bridge` 三模式。
+  新增 `internal/responses` 包做 Responses ↔ Chat 双向转换，支持 Codex `additional_tools`。
+- **Windows 托盘宿主源码**（`tray/`，C# / .NET 8 WinForms）：常驻通知区，可打开控制台 / 重启 / 停止，
+  hub 未运行时自动拉起。配置改为相对路径，整个目录可搬家。
+
+### Changed
+
+- 版本号 `1.0.39` → `1.1.1`，高于已发布的 `1.1.0` 包，避免用户误以为降级
+- 自更新仓库地址切到 `liem0352/agnes-hub-go`
+- 流式空闲看门狗默认值 `60s` → `600s`：慢推理模型思考超过 90s 才吐首 token 时，旧默认值会主动 cancel 上游，
+  表现为客户端「等待模型响应」卡死
+
+### Fixed
+
+- 视频提交字段白名单补齐
+
+## [1.0.39] - 2026-10-12
+
+### Changed
+
+- `StripContentPolicy` 默认值 `true` → `false`，与 gzip 同批摘除请求体改写。重开前须先对大体积 / 多标签字面量请求体做回归测试
+
+## [1.0.38] - 2026-10-12
+
+### Fixed
+
+- **根治「会话渐变卡死」**：`UpstreamRequestGzip` 默认开启时，网关把大体积请求体压缩发往上游，
+  上游对大 gzip 体解压失败并返回误导性 401 `Invalid token`，触发账号级联熔断直至账号池被抽干。
+  gzip 默认改回 `false`；同时 401/403 分支前置识别 `ContextWindowExceeded`，命中则改写为 400 直接交还客户端，
+  不熔断、不换站——超长请求从此不再误伤账号
+
+## [1.0.37] - 2026-10-12
+
+### Fixed
+
+- 关闭服务端 keep-alive：网关重启后客户端连接池仍认为旧连接存活，会把请求写进半死连接并触发 TCP 重传超时
+  （十几分钟无响应，而网关侧 accepted / pending 全为 0）。关闭后每次请求新建连接，代价是一次局域网握手
+
+## [1.0.36] - 2026-10-11
+
+### Fixed
+
+- 客户端断开导致并发信号量泄漏，长时间运行后渐变卡死
+
+### Added
+
+- 站点优先级五模式（`cn_only` / `com_only` / `com_first` / `cn_first` / `random`）与 401/403 换站
+
+## [1.0.35] - 2026-10-10
+
+### Changed
+
+- 软失败预算耗尽时返回带原因的 502，而不是静默透传空内容
+
+## [1.0.34] - 2026-10-10
+
+### Added
+
+- 韧性层：软失败换号重发 + 流式自动恢复。目标是把「除网络故障与上游彻底失效外的所有中断」在网关内消化
+
+## [1.0.33] - 2026-10-09
+
+### Added
+
+- 上游 MAX_TOKENS 截断自动续写：把已产出文本作为 assistant 上下文追加续写指令，网关内重新排队，
+  客户端只看到一条完整响应
+
+## [1.0.11] - 2026-09-28
+
+### Added
+
+- 流式空闲看门狗（`stream_idle_timeout_ms`）
+
+[Unreleased]: https://github.com/liem0352/agnes-hub-go/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/liem0352/agnes-hub-go/compare/v1.0.39...v1.1.1
+[1.0.39]: https://github.com/liem0352/agnes-hub-go/compare/v1.0.38...v1.0.39
+[1.0.38]: https://github.com/liem0352/agnes-hub-go/compare/v1.0.37...v1.0.38
+[1.0.37]: https://github.com/liem0352/agnes-hub-go/compare/v1.0.36...v1.0.37
+[1.0.36]: https://github.com/liem0352/agnes-hub-go/compare/v1.0.35...v1.0.36
+[1.0.35]: https://github.com/liem0352/agnes-hub-go/compare/v1.0.34...v1.0.35
+[1.0.34]: https://github.com/liem0352/agnes-hub-go/compare/v1.0.33...v1.0.34
+[1.0.33]: https://github.com/liem0352/agnes-hub-go/compare/v1.0.11...v1.0.33

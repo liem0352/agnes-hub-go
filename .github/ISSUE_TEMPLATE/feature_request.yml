@@ -1,0 +1,62 @@
+name: 功能建议
+description: 新增能力、改进现有行为
+title: "[feat] "
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提之前先看一眼 [CONTRIBUTING.md](../blob/master/CONTRIBUTING.md) 的三条硬约束：
+        **零第三方依赖、单文件可执行、注释写为什么**。违反其中任何一条的建议大概率不会被接受。
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: 你遇到的实际问题
+      description: 描述场景，不要一上来就给方案。维护者需要知道「什么情况下会痛」
+      placeholder: |
+        跑长任务时，视频提交成功后如果网关重启，客户端拿不到 job_id，
+        只能整个任务重跑，已经烧掉的配额白费
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 你希望的方案
+      description: 有具体设计更好；没有就说清期望的行为边界
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 考虑过的替代方案
+      description: 为什么现有的配置项 / 变通做法不够用
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: 影响区域
+      multiple: true
+      options:
+        - 限流 / 排队
+        - 账号调度
+        - 流式与续写
+        - 协议兼容（Responses / Anthropic / 多模态）
+        - 控制台
+        - 部署与打包
+        - 自更新
+        - 文档
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: 约束确认
+      options:
+        - label: 该方案不需要引入第三方 Go 依赖
+          required: true
+        - label: 该方案不需要外部运行时资源（可全部 embed）
+          required: true

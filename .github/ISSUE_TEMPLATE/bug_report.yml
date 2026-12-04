@@ -1,0 +1,114 @@
+name: Bug 报告
+description: 行为不符合预期、报错、卡死、限流异常
+title: "[bug] "
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **提交前请先确认：**
+        1. 已用最新 release 复现（`/healthz` 里的 `version` 是最新的）
+        2. 已在仓库 Issue 里搜过同样的问题
+        3. **不要粘贴任何 API Key、管理员口令、完整请求体**。日志里的 key 请替换成 `sk-***`
+
+        安全问题请走 [SECURITY.md](../blob/master/SECURITY.md) 的私下渠道，不要开公开 Issue。
+
+  - type: input
+    id: version
+    attributes:
+      label: 版本
+      description: "`curl http://127.0.0.1:4142/healthz` 输出里的 version 字段"
+      placeholder: "1.1.1"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 运行环境
+      options:
+        - Windows 10/11（绿色版 exe）
+        - Windows（托盘宿主）
+        - 飞牛 fnOS（fpk）
+        - Linux（其他发行版）
+        - 其他 / 自建容器
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: 问题区域
+      description: 不确定就选「不确定」，维护者会重新归类
+      multiple: true
+      options:
+        - 限流 / 排队（429、排队超时）
+        - 账号调度（选号、熔断、粘性）
+        - 流式响应（SSE 卡住、断流、半截）
+        - 截断续写 / 软失败重发
+        - agnes-auto 意图判定（走错模态）
+        - /v1/responses（Codex 兼容）
+        - 控制台 UI / 图表
+        - 自更新
+        - fpk 打包 / 安装
+        - 不确定
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 现象
+      description: 实际发生了什么，期望是什么。有客户端报错原文就贴原文
+      placeholder: |
+        实际：客户端在「生成回复中」卡住 5 分钟无输出，网关 /healthz 显示 pending=0
+        期望：应该正常返回或明确报错
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: 复现步骤
+      description: 越具体越好。能稳定复现的请写清触发条件（并发数、请求大小、是否流式）
+      placeholder: |
+        1. 账号池配 2 个 free 账号，text 池
+        2. 客户端并发 4 路流式请求，单条 8k tokens 上下文
+        3. 约 3 分钟后第 4 路卡死
+    validations:
+      required: true
+
+  - type: textarea
+    id: healthz
+    attributes:
+      label: /healthz 输出
+      description: 出问题时立刻抓一次，能反映账号数、熔断、排队深度
+      render: json
+      placeholder: '{"ok":true,"accounts":8,"available_accounts":8,"breaker_open":0,"pending":0,...}'
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 相关日志
+      description: 只贴相关片段，**务必把 API Key 打码**
+      render: shell
+
+  - type: textarea
+    id: config
+    attributes:
+      label: 相关配置
+      description: 控制台「设置」里与问题相关的几项（并发、队列、超时、校准）。不要贴整份 settings.json
+      placeholder: |
+        queue_max_wait_ms = 120000
+        concurrency.text = 8
+        stream_idle_timeout_ms = 600000
+
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 确认
+      options:
+        - label: 我已确认日志与配置中不含真实 API Key / 口令
+          required: true
+        - label: 我已搜索过现有 Issue
+          required: true

@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 安全漏洞
+    url: https://github.com/liem0352/agnes-hub-go/security/advisories/new
+    about: 请勿用公开 Issue 报告安全问题。走私下渠道，48 小时内响应。
+  - name: 使用问题 / 配置求助
+    url: https://github.com/liem0352/agnes-hub-go/discussions
+    about: 部署、客户端接入、参数调优等非缺陷问题请到 Discussions。
+  - name: 完整文档
+    url: https://github.com/liem0352/agnes-hub-go/blob/master/README.md
+    about: 限流机制、多账号调配、协议兼容、fpk 打包都在 README 里。

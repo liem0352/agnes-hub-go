@@ -1,5 +1,12 @@
 # agnes-hub-go
 
+[![release](https://github.com/liem0352/agnes-hub-go/actions/workflows/release.yml/badge.svg)](https://github.com/liem0352/agnes-hub-go/actions/workflows/release.yml)
+[![ci](https://github.com/liem0352/agnes-hub-go/actions/workflows/ci.yml/badge.svg)](https://github.com/liem0352/agnes-hub-go/actions/workflows/ci.yml)
+[![latest release](https://img.shields.io/github/v/release/liem0352/agnes-hub-go?label=release)](https://github.com/liem0352/agnes-hub-go/releases)
+[![go](https://img.shields.io/github/go-mod/go-version/liem0352/agnes-hub-go)](go.mod)
+[![license](https://img.shields.io/github/license/liem0352/agnes-hub-go)](LICENSE)
+[![deps](https://img.shields.io/badge/deps-zero-brightgreen)](go.mod)
+
 Agnes AI 的**多账号聚合中转 + RPM 限流排队网关**。
 
 一句话说明它解决什么：把「20 RPM 硬墙 → 弹超限提示 → 无人值守任务断线」
@@ -13,6 +20,19 @@ Agnes AI 的**多账号聚合中转 + RPM 限流排队网关**。
 - 跨平台运行期数据：全 JSON 文件，免 SSH 即可备份 / 迁移
 - **内置自更新**：定时向 GitHub Releases 查新版本，控制台一键更新（见 7.1 节）
 
+> **部署前必读**：[SECURITY.md](SECURITY.md)。本程序默认假设只在本机回环地址运行，
+> 不提供 TLS。改成对外监听前请先完成该文档第 3 节的加固清单。
+
+### 文档索引
+
+| 文档 | 内容 |
+| --- | --- |
+| [README.md](README.md) | 使用、配置、限流机制、协议兼容、打包部署（本文件） |
+| [SECURITY.md](SECURITY.md) | 漏洞报告渠道、部署加固要求、威胁模型、已知取舍 |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | 开发环境、硬性约定、提交规范、发版流程 |
+| [CHANGELOG.md](CHANGELOG.md) | 版本变更记录 |
+| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | 社区行为准则 |
+
 ### 直接下载
 
 [Releases](https://github.com/liem0352/agnes-hub-go/releases) 里按平台提供
@@ -25,6 +45,8 @@ Agnes AI 的**多账号聚合中转 + RPM 限流排队网关**。
 | `agnes-hub-go-linux-amd64` | 飞牛 fnOS / 通用 Linux x64 |
 | `agnes-hub-go-linux-arm64` | Linux ARM64 |
 | `baipiao-hub-<版本>.fpk` | 飞牛 fnOS 应用中心安装包 |
+| `SHA256SUMS.txt` | 上述产物的 SHA256，可离线校验后再运行 |
+
 
 ---
 
@@ -592,3 +614,33 @@ python tools/install_fpk_nas.py --host <nas-host> --user <user>   # 口令走环
 - **多账号提速有前提**：见第 10 节，串行单任务拿不到收益。
 - **未做自启 / 服务化**：Windows 端按约定只提供 bat 按需启动，关闭窗口即停止；
   飞牛端交给应用中心托管。
+- **安全模型按「本机单用户」设计**：控制台口令为单轮 SHA256、无登录失败限流、
+  会话令牌由口令派生且退出登录不吊销、全站无 TLS。对外部署前务必按
+  [SECURITY.md](SECURITY.md) 第 3 节逐条加固。
+
+---
+
+## 13. 参与贡献
+
+欢迎 Issue 与 PR。动手前请读 [CONTRIBUTING.md](CONTRIBUTING.md)，三条硬约束：
+**零第三方依赖、单文件可执行、注释写「为什么」**。
+
+- 缺陷：[新建 Bug 报告](https://github.com/liem0352/agnes-hub-go/issues/new?template=bug_report.yml)
+- 建议：[新建功能建议](https://github.com/liem0352/agnes-hub-go/issues/new?template=feature_request.yml)
+- 安全漏洞：**不要开公开 Issue**，走 [SECURITY.md](SECURITY.md) 的私下渠道
+
+开发自检（CI 会跑同一套）：
+
+```bash
+gofmt -l .          # 必须无输出
+go vet ./...
+go test ./... -count=1
+```
+
+## 14. 许可
+
+[MIT](LICENSE)。使用本软件即表示你理解：多账号聚合会突破上游按账号计的速率限制，
+是否合规取决于你与上游的服务条款，风险由使用者自行承担。
+
+本项目与 Agnes AI 官方无关，非官方产品。
+
