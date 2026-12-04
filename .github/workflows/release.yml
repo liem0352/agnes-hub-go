@@ -1,0 +1,194 @@
+name: release
+
+# 触发方式：
+#   1) 推 tag：git tag -a v1.1.2 -m "v1.1.2" && git push origin v1.1.2
+#   2) 手动：Actions 页面 workflow_dispatch，填版本号（会在当前分支 HEAD 建 tag）
+#
+# 产物与 tools/release.py 完全一致（5 件 + SHA256SUMS）：
+#   baipiao-hub-<v>.fpk            飞牛 fnOS 安装包（内含双架构）
+#   agnes-hub-go-linux-amd64       自更新按这个名字找资产，勿改名
+#   agnes-hub-go-linux-arm64
+#   agnes-hub-go-windows-<v>.zip   exe + bat + README.txt
+#   agnes-hub-go.exe               裸二进制（自更新下载它）
+#   SHA256SUMS.txt                 手工校验用
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "版本号，必须与 main.go 的 var version 完全一致（如 1.1.2）"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 安装 Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: 解析并校验版本号
+        id: ver
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            V="${{ inputs.version }}"
+          else
+            V="${GITHUB_REF_NAME}"
+          fi
+          V="${V#v}"
+          MAIN_V="$(sed -n 's/^var version = "\([0-9][0-9.]*\)".*/\1/p' main.go | head -1)"
+          echo "请求版本 = ${V} / main.go = ${MAIN_V}"
+          if [ -z "${MAIN_V}" ]; then
+            echo "::error::无法从 main.go 解析 var version，请检查格式：var version = \"x.y.z\""
+            exit 1
+          fi
+          if [ "${V}" != "${MAIN_V}" ]; then
+            echo "::error::版本不一致：请求 ${V}，main.go 是 ${MAIN_V}。请先 bump main.go 再发版。"
+            exit 1
+          fi
+          echo "version=${V}" >> "$GITHUB_OUTPUT"
+
+      - name: 静态检查
+        run: go vet ./...
+
+      - name: 单元测试
+        run: go test ./... -count=1
+
+      - name: 交叉编译三目标
+        env:
+          V: ${{ steps.ver.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          GOOS=linux   GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o agnes-hub-go-linux-amd64 .
+          GOOS=linux   GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o agnes-hub-go-linux-arm64 .
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o agnes-hub-go.exe .
+
+          for f in agnes-hub-go-linux-amd64 agnes-hub-go-linux-arm64 agnes-hub-go.exe; do
+            if ! grep -aqF "${V}" "$f"; then
+              echo "::error::${f} 未嵌入版本 ${V}（疑似 main.go 未 bump 或编译缓存异常）"
+              exit 1
+            fi
+            printf '  %-28s %s bytes\n' "$f" "$(stat -c%s "$f")"
+          done
+
+      - name: 打包 Windows 绿色版
+        env:
+          V: ${{ steps.ver.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist pkg
+          python3 - "${V}" <<'PY'
+          import pathlib, sys
+          v = sys.argv[1]
+          pathlib.Path("dist/README.txt").write_text(
+              "agnes-hub-go v%s\n"
+              "================================\n\n"
+              "1. 双击 agnes-hub-go.bat 启动（前台运行，关闭窗口即停止）。\n"
+              "2. 浏览器打开 http://127.0.0.1:4142/console\n"
+              "3. 首次登录密码为 admin123，登录后请立即在设置页修改。\n"
+              "4. 在「账号池」添加 Agnes 账号，在「密钥」签发下游 sk-agnes-xxx。\n"
+              "5. 客户端 Base URL 填 http://127.0.0.1:4142/v1，Model 填 agnes-auto。\n\n"
+              "端口被占用时：agnes-hub-go.exe -port 4143\n"
+              "数据目录：默认 ./data（含上游 API Key，勿外传）\n\n"
+              "完整文档见仓库 README.md。\n" % v,
+              encoding="utf-8",
+          )
+          PY
+          rm -f "agnes-hub-go-windows-${V}.zip"
+          python3 - "${V}" <<'PY'
+          import sys, zipfile, pathlib
+          v = sys.argv[1]
+          out = pathlib.Path("agnes-hub-go-windows-%s.zip" % v)
+          with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+              z.write("agnes-hub-go.exe", "agnes-hub-go.exe")
+              z.write("agnes-hub-go.bat", "agnes-hub-go.bat")
+              z.write("dist/README.txt", "README.txt")
+          print(out.name, out.stat().st_size, "bytes")
+          with zipfile.ZipFile(out) as z:
+              for i in z.infolist():
+                  print("   ", i.filename, i.file_size)
+          PY
+
+      - name: 打包飞牛 fpk
+        shell: bash
+        run: |
+          set -euo pipefail
+          # build_fpk.py 固定从仓库根读取这两个名字的产物
+          cp agnes-hub-go-linux-amd64 baipiao-hub-linux-amd64
+          cp agnes-hub-go-linux-arm64 baipiao-hub-linux-arm64
+          python3 tools/build_fpk.py
+          ls -l dist/*.fpk
+
+      - name: 生成校验和
+        env:
+          V: ${{ steps.ver.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha256sum \
+            "dist/baipiao-hub-${V}.fpk" \
+            agnes-hub-go-linux-amd64 \
+            agnes-hub-go-linux-arm64 \
+            "agnes-hub-go-windows-${V}.zip" \
+            agnes-hub-go.exe \
+            | sed 's|dist/||' > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: 发布 Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          V: ${{ steps.ver.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sed "s/{{VERSION}}/${V}/g" tools/release_notes.md > release-notes.md
+          ASSETS=(
+            "dist/baipiao-hub-${V}.fpk"
+            "agnes-hub-go-linux-amd64"
+            "agnes-hub-go-linux-arm64"
+            "agnes-hub-go-windows-${V}.zip"
+            "agnes-hub-go.exe"
+            "SHA256SUMS.txt"
+          )
+          if gh release view "v${V}" >/dev/null 2>&1; then
+            echo "Release v${V} 已存在，覆盖资产"
+            gh release upload "v${V}" "${ASSETS[@]}" --clobber
+            gh release edit "v${V}" --title "v${V}" --notes-file release-notes.md
+          elif gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/v${V}" >/dev/null 2>&1; then
+            # tag 已存在（push tag 触发）：直接挂到该 tag 上
+            gh release create "v${V}" "${ASSETS[@]}" \
+              --title "v${V}" \
+              --notes-file release-notes.md
+          else
+            # 手动触发且 tag 不存在：在当前 commit 上建 tag
+            gh release create "v${V}" "${ASSETS[@]}" \
+              --title "v${V}" \
+              --notes-file release-notes.md \
+              --target "${GITHUB_SHA}"
+          fi
+          echo "--- 已发布资产 ---"
+          gh release view "v${V}" --json assets \
+            --jq '.assets[] | "  \(.name)  \(.size) bytes"'

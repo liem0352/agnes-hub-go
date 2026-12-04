@@ -227,10 +227,14 @@ def main():
 
     # 5. tag + GitHub Release
     git_push_tag(version)
+    # 资产名必须与 internal/updater.pickAsset 的匹配规则一致：
+    #   自更新按「资产名包含 agnes-hub-go」筛选，linux 再按 amd64/arm64 子串区分。
+    #   历史上这里传的是 baipiao-hub-linux-*，导致 Linux/NAS 端自更新永远
+    #   「no suitable asset」——只有 Windows 能用。README 里写的也是 agnes-hub-go-linux-*。
     assets = [
         (fpk, f"baipiao-hub-{version}.fpk", "application/octet-stream"),
-        (linux_amd64, "baipiao-hub-linux-amd64", "application/octet-stream"),
-        (linux_arm64, "baipiao-hub-linux-arm64", "application/octet-stream"),
+        (linux_amd64, "agnes-hub-go-linux-amd64", "application/octet-stream"),
+        (linux_arm64, "agnes-hub-go-linux-arm64", "application/octet-stream"),
         (win_zip, f"agnes-hub-go-windows-{version}.zip", "application/zip"),
         (win_exe, "agnes-hub-go.exe", "application/octet-stream"),
     ]

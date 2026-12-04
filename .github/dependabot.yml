@@ -1,0 +1,30 @@
+version: 2
+
+# 运行时零第三方依赖，所以这里只需要盯 GitHub Actions 本身。
+# 保持 action 版本更新可避免因旧 Node 运行时被 GitHub 强制下线而突然失败。
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Asia/Shanghai"
+    commit-message:
+      prefix: "ci"
+    labels:
+      - "dependencies"
+      - "ci"
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: "gomod"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    commit-message:
+      prefix: "chore"
+    labels:
+      - "dependencies"
+    # 项目承诺零第三方依赖：go.mod 里出现 require 应该是一次需要讨论的变更，
+    # 而不是被自动合并。这里只让 Dependabot 提 PR 提醒，不做自动合并。
+    open-pull-requests-limit: 1

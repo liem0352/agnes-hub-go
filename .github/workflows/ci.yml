@@ -1,0 +1,69 @@
+name: ci
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: vet + test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: gofmt
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$(gofmt -l . | grep -v '^$' || true)"
+          if [ -n "$out" ]; then
+            echo "::error::以下文件未按 gofmt 格式化："
+            echo "$out"
+            exit 1
+          fi
+          echo "gofmt ok"
+
+      - name: 依赖零第三方校验
+        shell: bash
+        run: |
+          set -euo pipefail
+          if grep -qE '^\s*require' go.mod; then
+            echo "::error::go.mod 出现 require —— 本项目承诺零第三方依赖，需先讨论"
+            cat go.mod
+            exit 1
+          fi
+          echo "零依赖 ok"
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go test
+        run: go test ./... -count=1
+
+      - name: 三平台交叉编译验证
+        shell: bash
+        run: |
+          set -euo pipefail
+          GOOS=linux   GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o /tmp/agnes-linux-amd64 .
+          GOOS=linux   GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o /tmp/agnes-linux-arm64 .
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o /tmp/agnes.exe .
+          echo "build ok"
