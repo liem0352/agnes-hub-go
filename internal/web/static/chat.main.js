@@ -32,7 +32,7 @@ const AUTH_ASIDE = `
   <div class="auth-aside">
     <div class="auth-aside-inner">
       <h2>一个入口，<br>完成对话、生图与生视频。</h2>
-      <p>沿用控制台的账号池与 FIFO 节拍。客户端只管发请求，网关负责排队、换号与重试。</p>
+      <p>沿用控制台的账号池与 FIFO 节拍。<br>客户端只管发请求，网关负责排队、换号与重试。</p>
       <div class="auth-facts"><span>统一模型入口</span><span>多账号聚合</span><span>本地运行</span></div>
     </div>
   </div>`;
@@ -193,7 +193,7 @@ function renderApp(){
           </div>
         </div>
         <div class="input-row">
-          <input id="textInput" class="msg-input" placeholder="输入消息（Enter 发送，Shift+Enter 换行）" rows="3">
+          <input id="textInput" class="msg-input" placeholder="输入消息，Enter 发送" rows="3">
           <button class="primary send-btn" id="btnSend">发送</button>
         </div>
       </div>
@@ -247,7 +247,11 @@ function renderApp(){
   document.getElementById("btnSend").onclick=sendChat;
   document.getElementById("textInput").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendChat();}};
   const chatModelSel=document.getElementById("chatModel");
-  if(chatModelSel){ chatModelSel.value=state.model; chatModelSel.onchange=e=>{state.model=e.target.value;}; }
+  if(chatModelSel){ chatModelSel.value=state.model; chatModelSel.onchange=e=>{
+    state.model=e.target.value;
+    const cm=document.getElementById("channelMeta");
+    if(cm) cm.textContent=state.model+" · 账号池自动选号";
+  }; }
 
   // 渲染生图/生视频视图（必须在 renderApp 之后调用）
   renderImageView();
@@ -300,6 +304,7 @@ async function sendChat(){
   // Add assistant placeholder
   const assMsg=addMsg("ass","",state.model||"agnes-auto",Date.now()/1000);
   const bubble=assMsg.querySelector(".msg-bubble");
+  bubble.classList.add("streaming");
   bubble.innerHTML='<span class="spinner"></span> 正在生成回答...';
 
   try{
@@ -366,6 +371,7 @@ async function sendChat(){
     bubble.textContent="错误: "+e.message;
     bubble.style.color="var(--bad)";
   }finally{
+    bubble.classList.remove("streaming");
     state.sending=false;
     document.getElementById("btnSend").disabled=false;
     document.getElementById("btnSend").textContent="发送";
