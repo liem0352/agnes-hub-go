@@ -8,7 +8,8 @@ import (
 
 // 助手内部参数。用不常见的短横线前缀，避免和正常命令行参数冲突。
 const (
-	swapHelperFlag    = "--baipiao-hub-swap-helper"
+	swapHelperFlag    = "--agnes-hub-go-swap-helper"
+	legacyHelperFlag  = "--baipiao-hub-swap-helper" // 旧版升级到新版时仍会带这个参数
 	swapSrcArg        = "--src"
 	swapDstArg        = "--dst"
 	swapNoRelaunchArg = "--no-relaunch"
@@ -29,7 +30,7 @@ var (
 // 等父进程退出、换掉二进制、可选地重启，然后立刻返回。
 func SwapHelperRequested() bool {
 	for _, a := range os.Args[1:] {
-		if a == swapHelperFlag {
+		if a == swapHelperFlag || a == legacyHelperFlag {
 			return true
 		}
 	}

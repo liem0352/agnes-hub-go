@@ -72,7 +72,7 @@ internal/web       HTTP 层 + 内嵌控制台
 资产名一改，所有已部署实例的自更新就失效。当前固定为：
 
 ```
-baipiao-hub-<version>.fpk
+agnes-hub-go-<version>.fpk
 agnes-hub-go-linux-amd64
 agnes-hub-go-linux-arm64
 agnes-hub-go-windows-<version>.zip
@@ -126,11 +126,11 @@ ContextWindowExceeded，命中则改写为 400 直接交还客户端，不熔断
 
 ```bash
 # 1. bump 版本
-#    改 main.go: var version = "1.1.2"
+#    改 main.go: var version = "1.1.3"
 # 2. 更新 CHANGELOG.md 与 tools/release_notes.md
 # 3. 提交并打 tag
-git commit -am "chore: 版本号 1.1.1 → 1.1.2"
-git tag -a v1.1.2 -m "v1.1.2"
+git commit -am "chore: 版本号 1.1.2 → 1.1.3"
+git tag -a v1.1.3 -m "v1.1.3"
 git push origin master --tags
 ```
 

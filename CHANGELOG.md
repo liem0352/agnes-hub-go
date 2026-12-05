@@ -3,14 +3,7 @@
 本文件记录所有值得注意的变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [1.1.2] - 2026-12-04
-
-### Fixed
-
-- 修复流式「自定义模型」报 `malformed server-sent event JSON`：根因是 `sseFilter.Read()` 在扫到 EOF 时丢弃了 `pending` 中残留的空行，导致吞掉 finish chunk / `[DONE]` 后相邻两个 JSON 帧粘成同一个 `data:` 事件。现在 EOF 前先把残留字节吐干净；同时缓存的 finish chunk 保留完整 `\n\n` 分隔
-- 移除 OpenAI 兼容流与内置聊天代理写入响应体的 `: ...` SSE 注释行（排队提示、账号元信息、续写轮次、心跳）：部分第三方「自定义模型」接入层会把流里每一行都当 JSON 解析，注释行会触发解析失败。排队/账号信息改记日志或走 `X-Agnes-Hub-*` 响应头，心跳改为合法的空 `chat.completion.chunk` 帧
-
-## [Unreleased]
+## [1.1.3] - 2026-12-06
 
 ### Added
 
@@ -26,17 +19,24 @@
 
 ### Changed
 
+- 控制台与对话页改为中性灰白产品界面（Linear / Vercel 风格）：指标带 + 请求节拍 + 运行实况，账号池列表前置，对话页助手消息改为纯文本，登录页改为居中卡片；修复模式栏下划线与选中背景贴边
+- 项目命名统一为 `agnes-hub-go`，中文名定为「Agnes 号池调度台」：fpk 包名、内嵌二进制、Release 资产、启动脚本与运维脚本同步改名；`--baipiao-hub-swap-helper`、旧 cookie 与 `x-baipiao-session` 头保留兼容，避免旧版升级断链
 - 图标去官方化：保留 Agnes glyph 便于识别，但主色从官方蓝 `#3248AF` 改为深青 `#0F8B8D`，
   右下角增加三节点汇聚的 hub 标记，避免被误认为官方产品。新增 `tools/build_icons.py`
   作为可复现的纯标准库生成器，`assets/source/glyph.png` 为唯一源图；README hero 配色同步
 - `.gitignore` 排除 `.workbuddy/` / `.workbuddy-ai/` 开发笔记与探测产物，不再跟踪内部运维记录
-- 控制台重排版：改为左侧分组导航 + 顶栏 + 单页工作台，统一青绿设计 token；总览页按「KPI → 到达密度 → 运行实况 → 账号负载」重排，运行实况图表改为双栏；登录页、表单、表格、弹窗与移动端抽屉导航同步重构；加入克制的交互动效与 `prefers-reduced-motion` 支持
-- 对话页与控制台视觉对齐：模式导航改为左侧图标轨道，对话区居中，历史记录独立右栏；登录页、生图/生视频表单、消息气泡与 Markdown 样式统一；移动端加入历史抽屉
 - 移除控制台与对话页所有 emoji 图标，改用内联 SVG 或纯文本；关闭按钮、提示徽标、外链箭头均不再依赖系统 emoji 字形
 - 重做运行实况的「多账号分配」图：由按账号逐行横条改为 0~100% 堆叠占比条，解决账号多时条形压缩成一条直线、X/Y 轴语义难懂的问题；每段显示占比，图例补齐账号名，画布高度收紧
 - README 重排：首屏改为「定位 + 徽章 + 导航 + 五条特性」，新增请求链路图与「单 key 转发 vs 本网关」对照，
   限流机制前移到第 4 节，参考类内容（接口表 / 目录树 / 数据目录 / 自更新 / 测试覆盖）收进折叠块，
   全文交叉引用改为锚点链接
+
+## [1.1.2] - 2026-12-04
+
+### Fixed
+
+- 修复流式「自定义模型」报 `malformed server-sent event JSON`：根因是 `sseFilter.Read()` 在扫到 EOF 时丢弃了 `pending` 中残留的空行，导致吞掉 finish chunk / `[DONE]` 后相邻两个 JSON 帧粘成同一个 `data:` 事件。现在 EOF 前先把残留字节吐干净；同时缓存的 finish chunk 保留完整 `\n\n` 分隔
+- 移除 OpenAI 兼容流与内置聊天代理写入响应体的 `: ...` SSE 注释行（排队提示、账号元信息、续写轮次、心跳）：部分第三方「自定义模型」接入层会把流里每一行都当 JSON 解析，注释行会触发解析失败。排队/账号信息改记日志或走 `X-Agnes-Hub-*` 响应头，心跳改为合法的空 `chat.completion.chunk` 帧
 
 ## [1.1.1] - 2026-12-04
 

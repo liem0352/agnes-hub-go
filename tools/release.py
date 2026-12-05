@@ -89,12 +89,12 @@ def build_fpk(version: str) -> str:
     """调用 build_fpk.py 生成 fpk。
 
     build_fpk.py 的版本号已改为从 main.go 单一来源读取（_version_from_main_go），
-    无需再临时 sed 替换 VERSION/VERSION_TAG。产出文件名现为 baipiao-hub-{version}.fpk。
+    无需再临时 sed 替换 VERSION/VERSION_TAG。产出文件名现为 agnes-hub-go-{version}.fpk。
     返回 fpk 的完整路径，供上层组装 Release 资源列表。
     """
     bf = os.path.join(ROOT, "tools", "build_fpk.py")
     subprocess.run([sys.executable, bf], cwd=ROOT, check=True)
-    fpk = os.path.join(DIST, f"baipiao-hub-{version}.fpk")
+    fpk = os.path.join(DIST, f"agnes-hub-go-{version}.fpk")
     if not os.path.exists(fpk):
         sys.exit(f"[FATAL] 未生成 {fpk}")
     print(f"  fpk  {fpk} ({os.path.getsize(fpk)} bytes)")
@@ -132,12 +132,12 @@ def release_notes(version: str) -> str:
             return md.replace("{{VERSION}}", version)
     print("  [notes] 未找到 tools/release_notes.md，回退内置文案")
     return (
-        f"## 白嫖 Hub (Agnes Hub) v{version}\n\n"
+        f"## Agnes 号池调度台 (agnes-hub-go) v{version}\n\n"
         "多账号聚合中转网关，支持 agnes / AMD / NVIDIA / M365 / OpenRouter 等渠道统一调度与 RPM 限流排队。\n\n"
         "### 下载\n"
-        f"- `baipiao-hub-{version}.fpk` — 飞牛 fnOS 安装包\n"
+        f"- `agnes-hub-go-{version}.fpk` — 飞牛 fnOS 安装包\n"
         f"- `agnes-hub-go-windows-{version}.zip` — Windows 绿色版\n"
-        f"- `baipiao-hub-linux-amd64` / `baipiao-hub-linux-arm64` — Linux 二进制\n"
+        f"- `agnes-hub-go-linux-amd64` / `agnes-hub-go-linux-arm64` — Linux 二进制\n"
         f"- `agnes-hub-go.exe` — Windows 裸可执行文件\n"
     )
 
@@ -198,10 +198,10 @@ def main():
     go_env = {"GOROOT": GOROOT, "GOPATH": GOPATH, "GOPROXY": GOPROXY, "GOFLAGS": "-mod=mod"}
 
     # 1. 交叉编译
-    #    注意：build_fpk.py 的 prepare() 要求 ROOT 下存在 baipiao-hub-linux-amd64 /
-    #    baipiao-hub-linux-arm64（与 fnOS 内部二进制同名），故此处产出名必须与之一致。
-    linux_amd64 = os.path.join(ROOT, "baipiao-hub-linux-amd64")
-    linux_arm64 = os.path.join(ROOT, "baipiao-hub-linux-arm64")
+    #    注意：build_fpk.py 的 prepare() 要求 ROOT 下存在 agnes-hub-go-linux-amd64 /
+    #    agnes-hub-go-linux-arm64（与 fnOS 内部二进制同名），故此处产出名必须与之一致。
+    linux_amd64 = os.path.join(ROOT, "agnes-hub-go-linux-amd64")
+    linux_arm64 = os.path.join(ROOT, "agnes-hub-go-linux-arm64")
     win_exe = os.path.join(ROOT, "agnes-hub-go.exe")
     go_build(go_env, "linux", "amd64", linux_amd64)
     go_build(go_env, "linux", "arm64", linux_arm64)
@@ -229,10 +229,10 @@ def main():
     git_push_tag(version)
     # 资产名必须与 internal/updater.pickAsset 的匹配规则一致：
     #   自更新按「资产名包含 agnes-hub-go」筛选，linux 再按 amd64/arm64 子串区分。
-    #   历史上这里传的是 baipiao-hub-linux-*，导致 Linux/NAS 端自更新永远
+    #   历史上这里传的是旧名 baipiao-hub-linux-*，导致 Linux/NAS 端自更新永远
     #   「no suitable asset」——只有 Windows 能用。README 里写的也是 agnes-hub-go-linux-*。
     assets = [
-        (fpk, f"baipiao-hub-{version}.fpk", "application/octet-stream"),
+        (fpk, f"agnes-hub-go-{version}.fpk", "application/octet-stream"),
         (linux_amd64, "agnes-hub-go-linux-amd64", "application/octet-stream"),
         (linux_arm64, "agnes-hub-go-linux-arm64", "application/octet-stream"),
         (win_zip, f"agnes-hub-go-windows-{version}.zip", "application/zip"),
