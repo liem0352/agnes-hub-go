@@ -5,7 +5,7 @@ name: release
 #   2) 手动：Actions 页面 workflow_dispatch，填版本号（会在当前分支 HEAD 建 tag）
 #
 # 产物与 tools/release.py 完全一致（5 件 + SHA256SUMS）：
-#   baipiao-hub-<v>.fpk            飞牛 fnOS 安装包（内含双架构）
+#   agnes-hub-go-<v>.fpk            飞牛 fnOS 安装包（内含双架构）
 #   agnes-hub-go-linux-amd64       自更新按这个名字找资产，勿改名
 #   agnes-hub-go-linux-arm64
 #   agnes-hub-go-windows-<v>.zip   exe + bat + README.txt
@@ -137,8 +137,6 @@ jobs:
         run: |
           set -euo pipefail
           # build_fpk.py 固定从仓库根读取这两个名字的产物
-          cp agnes-hub-go-linux-amd64 baipiao-hub-linux-amd64
-          cp agnes-hub-go-linux-arm64 baipiao-hub-linux-arm64
           python3 tools/build_fpk.py
           ls -l dist/*.fpk
 
@@ -149,7 +147,7 @@ jobs:
         run: |
           set -euo pipefail
           sha256sum \
-            "dist/baipiao-hub-${V}.fpk" \
+            "dist/agnes-hub-go-${V}.fpk" \
             agnes-hub-go-linux-amd64 \
             agnes-hub-go-linux-arm64 \
             "agnes-hub-go-windows-${V}.zip" \
@@ -166,7 +164,7 @@ jobs:
           set -euo pipefail
           sed "s/{{VERSION}}/${V}/g" tools/release_notes.md > release-notes.md
           ASSETS=(
-            "dist/baipiao-hub-${V}.fpk"
+            "dist/agnes-hub-go-${V}.fpk"
             "agnes-hub-go-linux-amd64"
             "agnes-hub-go-linux-arm64"
             "agnes-hub-go-windows-${V}.zip"

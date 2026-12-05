@@ -26,6 +26,7 @@
 
 ### Changed
 
+- 项目命名统一为 `agnes-hub-go`，中文名定为「Agnes 号池调度台」：fpk 包名、内嵌二进制、Release 资产、启动脚本与运维脚本同步改名；`--baipiao-hub-swap-helper`、旧 cookie 与 `x-baipiao-session` 头保留兼容，避免旧版升级断链
 - 图标去官方化：保留 Agnes glyph 便于识别，但主色从官方蓝 `#3248AF` 改为深青 `#0F8B8D`，
   右下角增加三节点汇聚的 hub 标记，避免被误认为官方产品。新增 `tools/build_icons.py`
   作为可复现的纯标准库生成器，`assets/source/glyph.png` 为唯一源图；README hero 配色同步

@@ -10,9 +10,6 @@ agnes-hub-go-linux-arm64
 # 版本化发布副本（上传 GitHub Release 后即冗余）
 agnes-hub-go-linux-amd64-*
 agnes-hub-go-linux-arm64-*
-# build_fpk.py 的输入副本（由 release 脚本从上面两个文件 cp 而来）
-baipiao-hub-linux-amd64
-baipiao-hub-linux-arm64
 
 # ---------------------------------------------------------------------------
 # 运行期数据：含上游 API Key 与管理员口令散列，绝不提交

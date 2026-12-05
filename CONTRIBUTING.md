@@ -72,7 +72,7 @@ internal/web       HTTP 层 + 内嵌控制台
 资产名一改，所有已部署实例的自更新就失效。当前固定为：
 
 ```
-baipiao-hub-<version>.fpk
+agnes-hub-go-<version>.fpk
 agnes-hub-go-linux-amd64
 agnes-hub-go-linux-arm64
 agnes-hub-go-windows-<version>.zip

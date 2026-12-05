@@ -1,4 +1,4 @@
-# agnes-hub-go
+# agnes-hub-go（Agnes 号池调度台）
 
 <p align="center">
   <img src="./assets/readme/hero.svg" width="100%" alt="agnes-hub-go：多账号聚合中转与 RPM 限流排队网关。右侧对比令牌桶、固定窗口与 FIFO 节拍三种放行形态，FIFO 的相邻间隔恒定">
@@ -355,10 +355,10 @@ wire_api = "responses"          # 走 /v1/responses，由上表的路由模式�
 ## 部署到飞牛 fnOS
 
 ```bash
-python tools/build_fpk.py                       # 产出 dist/baipiao-hub-<版本>.fpk
-scp dist/baipiao-hub-<版本>.fpk <user>@<nas-host>:/tmp/
+python tools/build_fpk.py                       # 产出 dist/agnes-hub-go-<版本>.fpk
+scp dist/agnes-hub-go-<版本>.fpk <user>@<nas-host>:/tmp/
 ssh <user>@<nas-host>
-sudo appcenter-cli install-fpk /tmp/baipiao-hub-<版本>.fpk
+sudo appcenter-cli install-fpk /tmp/agnes-hub-go-<版本>.fpk
 ```
 
 一键联调（上传 + 安装 + 前台跑起来看日志）：
@@ -439,7 +439,7 @@ POST /api/update/apply    # 下载并替换二进制（需管理员会话）
 | Linux / macOS | 就地 `rename`。内核持有旧 inode，运行中的进程不受影响 | 下次启动 |
 | Windows | 运行中的 exe 被内核锁定，**无法就地替换**。派生「助手」进程：等旧进程退出 → 换文件 → 用新控制台窗口拉起新版本 | 自动，无需人工干预 |
 
-Windows 的助手不是批处理，而是**用同一个 exe 加内部参数重新拉起自己**（`--baipiao-hub-swap-helper`）：
+Windows 的助手不是批处理，而是**用同一个 exe 加内部参数重新拉起自己**（`--agnes-hub-go-swap-helper`；旧版仍兼容 `--baipiao-hub-swap-helper`）：
 
 1. 批处理在当前进程还活着时就执行，`del` / `move` 必然失败 —— 更新会**看起来成功但什么也没做**
 2. 批处理是父进程的子进程，父进程一退就被带走，没人再执行替换
@@ -487,7 +487,7 @@ python tools/make_bat.py               # 由 bat_src.utf8 生成 GBK + CRLF 的 
 python tools/check_bat.py              # 实测 bat 的编码与分支，断言不出现 "not recognized"
 python tools/smoke_test.py             # 启动真实进程，走完整 HTTP 链路，不碰上游
 python tools/multi_account_probe.py    # 多账号吞吐对照实验（本地 mock 上游）
-python tools/build_fpk.py              # 打包 dist/baipiao-hub-<ver>.fpk
+python tools/build_fpk.py              # 打包 dist/agnes-hub-go-<ver>.fpk
 python tools/install_fpk_nas.py        # 上传并安装到飞牛
 ```
 
@@ -511,7 +511,6 @@ agnes-hub-go/
 ├── listener_linux.go           Linux 监听（SO_REUSEPORT）
 ├── listener_other.go           其它平台监听（构建标签）
 ├── agnes-hub-go.bat            Windows 一键启动（GBK + CRLF 编码，中文 cmd 必需）
-├── baipiao-hub.bat             备用启动脚本
 ├── internal/
 │   ├── config/                 全部持久化状态（JSON 原子写、密码、密钥、任务映射）
 │   ├── pool/                   模型名 → 池分类（限流桶）、模态 ↔ 池 换算
