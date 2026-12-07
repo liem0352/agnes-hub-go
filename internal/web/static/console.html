@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>agnes-hub-go 控制台</title>
+<link rel="icon" href="/logo.png">
 <style>
 /* Product UI — agnes-hub-go console
    中性灰白、细边框、信息密度；像真实 SaaS 产品，不像概念稿 */
@@ -99,7 +100,7 @@ input::placeholder,textarea::placeholder{color:var(--faint);opacity:1}
 .sidebar-foot{margin-top:auto;padding:12px 8px 0;border-top:1px solid var(--line);
   font-size:11px;line-height:1.7;color:var(--muted)}
 .main{min-width:0;display:flex;flex-direction:column}
-.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;height:52px;
+.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;height:48px;
   padding:0 24px;background:rgba(250,250,249,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
 .topbar h1{font-size:13px;font-weight:600;margin:0;color:var(--ink)}
 .topbar .subline{font-size:11px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -107,31 +108,69 @@ input::placeholder,textarea::placeholder{color:var(--faint);opacity:1}
 .topbar-actions{margin-left:auto;display:flex;align-items:center;gap:6px;flex:0 0 auto}
 .menu-btn{display:none;width:32px;height:32px;padding:0;align-items:center;justify-content:center}
 .scrim{display:none}
-.content{width:100%;max-width:1320px;margin:0 auto;padding:24px 28px 56px}
+.content{width:100%;max-width:1480px;margin:0 auto;padding:16px 22px 44px}
 
 /* ---------- 内容 ---------- */
-.page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:18px}
+.page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:10px}
 .page-kicker{display:none}
-.page-head h2{font-size:20px;line-height:1.3;margin:0 0 3px;letter-spacing:-.01em;font-weight:600}
+.page-head h2{font-size:17px;line-height:1.3;margin:0 0 2px;letter-spacing:-.01em;font-weight:600}
 .page-head p{margin:0;font-size:12px;color:var(--muted)}
 .card{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
-  padding:16px;margin-bottom:12px;box-shadow:var(--shadow);animation:viewIn 160ms ease both}
-.card>h2{display:flex;align-items:center;font-size:13px;font-weight:600;margin-bottom:12px}
+  padding:13px 14px;margin-bottom:10px;box-shadow:var(--shadow);animation:viewIn 160ms ease both}
+.card>h2{display:flex;align-items:center;font-size:13px;font-weight:600;margin-bottom:8px}
 .card>h2::before{display:none}
-.grid{display:grid;gap:12px}
-.grid.g4{grid-template-columns:repeat(4,minmax(0,1fr));gap:0 24px}
+.grid{display:grid;gap:10px}
+.grid.g4{grid-template-columns:repeat(4,minmax(0,1fr));gap:0 20px}
 .grid.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
-.kpi{position:relative;background:transparent;border:0;border-top:1px solid var(--line);
-  border-radius:0;padding:13px 0 15px;min-width:0;overflow:hidden}
-.kpi::before{display:none}
-.kpi .k{font-size:11px;font-weight:500;color:var(--muted);margin-bottom:4px}
-.kpi .v{font-size:26px;line-height:1.2;font-weight:600;color:var(--ink);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-.kpi .v small{font-size:12px;color:var(--muted);font-weight:400;margin-left:2px}
+
+/* ---------- 指标带：一行读完，不再占两行 ---------- */
+.statband{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border:1px solid var(--line);
+  border-radius:var(--radius);background:var(--panel);box-shadow:var(--shadow);margin-bottom:10px;overflow:hidden}
+.stat{padding:10px 14px 11px;min-width:0;border-left:1px solid var(--line)}
+.stat:first-child{border-left:0}
+.stat .k{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat .v{font-size:21px;line-height:1.25;font-weight:600;color:var(--ink);letter-spacing:-.02em;
+  font-variant-numeric:tabular-nums;white-space:nowrap}
+.stat .v small{font-size:11px;color:var(--muted);font-weight:400;margin-left:2px}
+.stat .v.hot{color:var(--warn)}
+.stat .sub{font-size:11px;color:var(--faint);margin-top:-1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ---------- 请求链路 ---------- */
+.chain-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+  box-shadow:var(--shadow);margin-bottom:10px;overflow:hidden;animation:viewIn 160ms ease both}
+.chain-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 14px;border-bottom:1px solid var(--line)}
+.chain-head h2{font-size:13px;font-weight:600;margin:0}
+.chain-head .sub{font-size:11px;color:var(--muted)}
+.chain-chips{display:flex;align-items:center;gap:6px;margin-left:auto;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:baseline;gap:4px;font-size:11px;padding:2px 7px;border-radius:4px;
+  background:var(--panel-2);border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.chip b{font-size:12px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+.chip.hot{border-color:#FDE68A;background:var(--warn-soft);color:var(--warn)}
+.chip.hot b{color:var(--warn)}
+.chip.live i{width:5px;height:5px;border-radius:50%;background:var(--green);display:inline-block;margin-right:2px}
+.chip.live.idle i{background:var(--faint)}
+.chain-wrap{position:relative;padding:6px 10px 0}
+.chain-canvas{width:100%;height:176px;display:block}
+.chain-foot{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:6px 14px 9px;font-size:11px;color:var(--muted)}
+.chain-foot .k{display:inline-flex;align-items:center;gap:5px}
+.chain-foot .k i{width:8px;height:8px;border-radius:2px;display:inline-block}
+.chain-foot .note{margin-left:auto;color:var(--faint)}
+
+/* ---------- 三张实时图（一行排开） ---------- */
+.chart-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:10px}
+.chart-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+  padding:10px 12px 11px;box-shadow:var(--shadow);min-width:0;animation:viewIn 160ms ease both}
+.chart-card h3{font-size:12px;font-weight:600;margin:0 0 1px;display:flex;align-items:center;gap:6px}
+.chart-card h3 .muted{font-weight:400;font-size:11px}
+.chart-card .sub2{font-size:11px;color:var(--muted);line-height:1.5;margin-bottom:6px;height:32px;overflow:hidden}
+.chart-card .live-canvas{height:104px}
+.chart-card .live-readout{gap:12px;margin-top:6px}
+.chart-card .live-readout b{font-size:14px}
 .scroll{overflow:auto;max-height:560px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
 .scroll::-webkit-scrollbar,.msg-list::-webkit-scrollbar{width:8px;height:8px}
 .scroll::-webkit-scrollbar-thumb,.msg-list::-webkit-scrollbar-thumb{background:var(--line-2)}
 table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
-th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 th{position:sticky;top:0;z-index:1;background:var(--panel);color:var(--muted);font-size:11px;
   font-weight:500;white-space:nowrap}
 tbody tr{transition:background 120ms ease}
@@ -144,30 +183,13 @@ tr:last-child td{border-bottom:none}
 .pill.off{background:var(--bad-soft);color:var(--bad);border-color:#FEE2E2}
 .pill.info{background:#EFF6FF;color:#1D4ED8;border-color:#DBEAFE}
 .pill.warn{background:var(--warn-soft);color:var(--warn);border-color:#FDE68A}
-.banner{padding:9px 12px;border:1px solid transparent;border-radius:6px;font-size:12px;
-  margin-bottom:12px;animation:viewIn 160ms ease both}
+.banner{padding:7px 11px;border:1px solid transparent;border-radius:6px;font-size:12px;
+  margin-bottom:10px;animation:viewIn 160ms ease both}
 .banner.good{background:var(--good-soft);color:var(--good);border-color:#DCFCE7}
 .banner.warn{background:var(--warn-soft);color:var(--warn);border-color:#FDE68A}
 .banner.bad{background:var(--bad-soft);color:var(--bad);border-color:#FEE2E2}
 .bar{height:5px;border-radius:999px;background:var(--panel-3);overflow:hidden;min-width:70px}
 .bar>i{display:block;height:100%;background:var(--blue);border-radius:999px}
-
-/* ---------- 请求节拍 ---------- */
-.scope-card{padding:0;overflow:hidden}
-.scope-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:13px 16px;border-bottom:1px solid var(--line)}
-.scope-head h2{font-size:13px;font-weight:600;margin:0}
-.scope-head .scope-tag{font-size:11px;color:var(--muted)}
-.scope-body{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:0}
-.scope-screen{position:relative;min-width:0;padding:14px 16px 10px;overflow:hidden;background:var(--panel)}
-.scope-screen svg{width:100%;height:150px;display:block;overflow:visible}
-.scope-axis{font-size:11px;color:var(--muted);display:flex;justify-content:space-between;margin-top:3px}
-.scope-side{padding:16px;border-left:1px solid var(--line);background:var(--panel);
-  display:flex;flex-direction:column;justify-content:center}
-.scope-ratio{font-size:28px;line-height:1;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-.scope-side .st{font-size:11px;color:var(--muted);margin-top:5px;line-height:1.7}
-.scope-note{margin-top:12px;padding:0 0 0 9px;border-left:2px solid var(--line-2);background:transparent;
-  font-size:12px;color:var(--muted);line-height:1.55}
-.scope-empty{font-size:12px;color:var(--muted);text-align:center;padding:48px 0}
 
 /* ---------- 登录：居中卡片 ---------- */
 #toast{position:fixed;right:20px;top:64px;z-index:90;max-width:400px;box-shadow:0 8px 24px rgba(0,0,0,.10);
@@ -182,31 +204,18 @@ tr:last-child td{border-bottom:none}
 .auth-aside{display:none}
 .signal-path{display:none}
 
-/* ---------- 运行实况 ---------- */
-.live-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
-.live-head .win-pill{padding:3px 9px;font-size:11px;border:0;background:transparent}
-.live-head .win-pill:hover{background:var(--panel-3)}
-.live-head .win-pill.on{background:var(--panel-3);border-color:transparent;color:var(--ink);font-weight:500}
-.live-head .live-dot{width:6px;height:6px;background:var(--green);border-radius:50%}
-.live-head .busy-pill{font-size:11px;padding:3px 9px;border-radius:4px;border:0}
-.live-head .busy-idle{background:var(--panel-3);color:var(--muted);border-color:var(--line)}
-.live-head .busy-on{background:#EFF6FF;color:#1D4ED8;border-color:#DBEAFE}
-.live-head .busy-warn{background:var(--warn-soft);color:var(--warn);border-color:#FDE68A}
-.live-panel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.live-panel>.live-head,.live-card-accounts,.live-panel>.muted{grid-column:1/-1}
-.accent-card{border-color:var(--line)}
-.live-card{background:transparent;border:0;border-radius:0;padding:12px 0;margin:0 0 10px}
-.live-card h3{font-size:12px;font-weight:600;color:var(--ink);margin-bottom:2px}
-.live-card .sub2{color:var(--muted);font-size:11px;margin-bottom:8px;line-height:1.6}
+/* ---------- 实时图卡内部 ---------- */
+.chain-head .win-pill{padding:2px 7px;font-size:11px;border:1px solid transparent;background:transparent;border-radius:4px}
+.chain-head .win-pill:hover{background:var(--panel-3)}
+.chain-head .win-pill.on{background:var(--panel-3);border-color:var(--line);color:var(--ink);font-weight:500}
 .live-canvas{width:100%;height:132px;display:block;background:var(--panel-2);border:0;border-radius:4px}
-.live-canvas-share{height:88px}
 .live-readout{display:flex;flex-wrap:wrap;gap:16px;margin-top:8px}
 .live-readout b{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
 .live-readout span{font-size:11px;color:var(--muted);display:block}
-.live-legend{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.live-legend .lg{display:inline-flex;align-items:center;gap:6px;font-size:11px;background:var(--panel-2);
-  border:1px solid var(--line);border-radius:4px;padding:2px 7px;color:var(--muted)}
-.live-legend .lg i{width:7px;height:7px;border-radius:2px;display:inline-block}
+.live-legend{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;max-height:44px;overflow:hidden}
+.live-legend .lg{display:inline-flex;align-items:center;gap:5px;font-size:11px;background:var(--panel-2);
+  border:1px solid var(--line);border-radius:4px;padding:1px 6px;color:var(--muted)}
+.live-legend .lg i{width:6px;height:6px;border-radius:2px;display:inline-block}
 .rec-card{border:1px solid var(--line);background:var(--panel-2);padding:10px;margin-top:8px;border-radius:6px}
 .rec-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 
@@ -237,10 +246,17 @@ tr:last-child td{border-bottom:none}
 @media (max-width:1180px){
   .grid.g4{grid-template-columns:repeat(2,minmax(0,1fr))}
   .grid.g2{grid-template-columns:1fr}
-  .scope-body{grid-template-columns:1fr}
-  .scope-side{border-left:none;border-top:1px solid var(--line)}
+  .statband{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .stat:nth-child(4){border-left:0}
+  .stat:nth-child(n+4){border-top:1px solid var(--line)}
+  .chart-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .chart-card:last-child{grid-column:1/-1}
 }
 @media (max-width:900px){
+  .chart-row{grid-template-columns:1fr}
+  .chart-card:last-child{grid-column:auto}
+  .chart-card .sub2{height:auto}
+  .chain-canvas{height:200px}
   .shell{display:block}
   .sidebar{position:fixed;left:0;top:0;bottom:0;width:240px;height:100vh;transform:translateX(-100%);
     transition:transform 240ms var(--glide);box-shadow:8px 0 30px rgba(0,0,0,.10)}
@@ -263,6 +279,14 @@ tr:last-child td{border-bottom:none}
 }
 @media (max-width:560px){
   input,select,textarea{font-size:16px}
+  .statband{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .stat{padding:8px 11px 9px}
+  .stat:nth-child(3),.stat:nth-child(5){border-left:0}
+  .stat:nth-child(n+3){border-top:1px solid var(--line)}
+  .stat .v{font-size:18px}
+  .chain-head .sub{display:none}
+  .chain-chips{gap:4px}
+  .chip{padding:1px 6px}
   .kpi-secondary{display:none}
   .topbar .subline{display:none}
   .topbar h1{font-size:13px}
@@ -298,6 +322,7 @@ tr:last-child td{border-bottom:none}
 
 <script>
 const POOLS = ["text","image_1k","image_2k","image_3k","image_4k","video"];
+const FONT = '-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
 const MODALITIES = ["text","image","video"];
 const TYPES = ["free","enterprise","tokenplan","amd","openrouter"];
 // 各 access_type 的默认 Base URL（与后端 DefaultBaseURLByType 对应）。
@@ -466,81 +491,28 @@ async function changePassword(){
 }
 
 /* ---------------- 总览 ---------------- */
-function signalScope(s){
-  const a = s.arrival;
-  if(!a || !Array.isArray(a.per_second) || a.per_second.length===0){
-    return `<div class="card scope-card">
-      <div class="scope-head"><h2>请求节拍</h2><span class="scope-tag">最近 60 秒到达密度</span>
-        <span class="pill">WAITING</span></div>
-      <div class="scope-body"><div class="scope-screen"><div class="scope-empty">等待采样 · 每秒一个点，稍后自动出图</div></div>
-      <div class="scope-side"><div class="scope-tag">状态</div><div class="scope-ratio" style="color:var(--faint)">—</div>
-      <div class="scope-note">没有到达数据时不出假波形。</div></div></div></div>`;
-  }
-  const vals = a.per_second;
-  const maxVal = Math.max(1, ...vals);
-  const intervalSec = a.text_interval_ms ? a.text_interval_ms/1000 : 3.0;
-  const W = 600, H = 120, pad = 8, n = vals.length;
-  const xAt = i => pad + (i/(n-1))*(W-pad*2);
-  const yAt = v => H-pad-(Math.max(0,Math.min(v,maxVal))/maxVal)*(H-pad*2);
-  const pts = vals.map((v,i)=>`${xAt(i).toFixed(1)},${yAt(v).toFixed(1)}`).join(" ");
-  const area = `${pad},${H-pad} ${pts} ${W-pad},${H-pad}`;
-  const threshY = yAt(Math.min(maxVal, intervalSec));
-  const grid = [0,1,2,3,4].map(g=>{
-    const y=pad+(H-pad*2)*g/4;
-    return `<line x1="${pad}" y1="${y.toFixed(1)}" x2="${W-pad}" y2="${y.toFixed(1)}" stroke="var(--line)" stroke-width="1"/>`;
-  }).join("");
-  const over = vals.map((v,i)=>v>intervalSec
-    ? `<line x1="${xAt(i).toFixed(1)}" y1="${H-pad-12}" x2="${xAt(i).toFixed(1)}" y2="${H-pad}" stroke="var(--warn)" stroke-width="1.5"/>` : "").join("");
-  const ratio = a.ratio||0;
-  const color = ratio>=1 ? "var(--good)" : (ratio>=.5 ? "var(--brand)" : "var(--warn)");
-  const label = ratio>=1 ? "到达密度 ≥ 节拍，多账号已被吃到" :
-    ratio>=.5 ? "到达密度接近节拍，账号数基本用满" :
-    "到达密度低于节拍，账号数不是瓶颈（宿主在串行）";
-  return `<div class="card scope-card">
-    <div class="scope-head">
-      <h2>请求节拍</h2>
-      <span class="scope-tag">最近 60 秒到达密度 · 虚线为文本池节拍</span>
-      <span class="pill info">LIVE</span>
-    </div>
-    <div class="scope-body">
-      <div class="scope-screen">
-        <div class="scan"></div>
-        <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="最近 60 秒请求到达波形">
-          ${grid}
-          <polygon points="${area}" fill="rgba(37,99,235,.06)"/>
-          <polyline points="${pts}" fill="none" stroke="var(--blue)" stroke-width="2" vector-effect="non-scaling-stroke"/>
-          <line x1="${pad}" y1="${threshY.toFixed(1)}" x2="${W-pad}" y2="${threshY.toFixed(1)}"
-                stroke="var(--warn)" stroke-width="1" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>
-          ${over}
-        </svg>
-        <div class="scope-axis"><span>-60s</span><span>节拍阈值 ${intervalSec.toFixed(2)} req/s</span><span>现在</span></div>
-      </div>
-      <div class="scope-side">
-        <div class="scope-tag">到达 / 节拍</div>
-        <div class="scope-ratio" style="color:${color}">${ratio}</div>
-        <div class="st">${num(a.active_60s)} 请求 / 60s · 均值 ${a.avg_per_sec} req/s</div>
-        <div class="st">text ${a.text_rpm||"—"} RPM · 节拍 ${a.text_interval_ms||"—"}ms</div>
-        <div class="scope-note">${label}</div>
-      </div>
-    </div>
-  </div>`;
+function statCell(k, v, sub, hot){
+  return `<div class="stat"><div class="k">${k}</div>
+    <div class="v${hot?" hot":""}">${v}</div>
+    <div class="sub">${sub||"&nbsp;"}</div></div>`;
 }
 
 function viewOverview(){
   const s = state.stats || {}, m = s.metrics || {};
   const uls = m.upstream_429 || 0;
-  const totalReq = Math.max(1, Number(m.requests_total)||0);
-  const pct = (v)=>Math.min(100, Math.round((Number(v)||0)/totalReq*100));
+  const total = Number(m.requests_total)||0;
+  const okPct = total ? Math.round((Number(m.requests_ok)||0)/total*100)+"%" : "—";
+  const online = (s.accounts||[]).filter(a=>a.enabled).length;
   const banner = uls === 0
     ? `<div class="banner good">上游 429 次数为 0 —— 限流排队生效，客户端没有被限流过。</div>`
-    : `<div class="banner warn">上游已返回 ${uls} 次 429。系统会自动下调该账号该池的节拍（其它池不受影响），并已把客户端请求排队而非报错。</div>`;
+    : `<div class="banner warn">上游已返回 ${uls} 次 429。系统只下调该账号该池的节拍，客户端请求排队而非报错。</div>`;
   const accRows = (s.accounts||[]).map(a=>{
     const buckets = a.buckets||{};
     const active = POOLS.filter(p=>buckets[p] && buckets[p].rpm>0);
     const bars = active.map(p=>{
       const b = buckets[p]||{};
       const load = Math.min(100, Math.round((b.waiting? (b.projected_wait_ms/1000)*100/6 : 0)));
-      return `<div style="margin-bottom:4px">
+      return `<div style="margin-bottom:3px">
         <span class="pill ${b.factor<1?"warn":""}">${esc(p)} · ${b.rpm} RPM</span>
         <span class="muted" style="font-size:11px">排队 ${b.waiting} 人 · 预计 ${Math.round((b.projected_wait_ms||0)/100)/10}s · 校准 ${b.factor}</span>
         <div class="bar"><i style="width:${load}%"></i></div>
@@ -562,19 +534,16 @@ function viewOverview(){
     </tr>`;
   }).join("");
   return `
-  ${pageHead("运行总览","429 留在网关内，节拍与账号负载一屏可见。",`<span class="pill info">运行中</span>`)}
+  ${pageHead("运行总览","429 留在网关内：链路、节拍、账号负载一屏可见。",`<span class="pill info">运行中</span>`)}
   ${banner}
-  <div class="grid g4" style="margin-bottom:14px">
-    <div class="kpi" style="--pct:100%"><div class="k">请求总数</div><div class="v">${num(m.requests_total)}</div></div>
-    <div class="kpi" style="--pct:${pct(m.requests_ok)}%"><div class="k">成功</div><div class="v">${num(m.requests_ok)}</div></div>
-    <div class="kpi" style="--pct:${pct(uls)}%"><div class="k" style="color:${uls?"var(--warn)":"var(--muted)"}">上游 429</div><div class="v" style="color:${uls?"var(--warn)":"inherit"}">${num(uls)}</div></div>
-    <div class="kpi" style="--pct:${pct(m.queued_total)}%"><div class="k">排队过</div><div class="v">${num(m.queued_total)}</div></div>
-    <div class="kpi kpi-secondary"><div class="k">平均等待</div><div class="v">${num(s.avg_wait_ms)}<small>ms</small></div></div>
-    <div class="kpi kpi-secondary"><div class="k">粘性溢出</div><div class="v">${num(m.spillovers)}</div><div class="muted" style="font-size:11px">绑定账号拥堵时改派次数</div></div>
-    <div class="kpi kpi-secondary"><div class="k">熔断 / 复活</div><div class="v">${num(m.breaker_opened)} / ${num(m.breaker_revived)}</div></div>
-    <div class="kpi kpi-secondary"><div class="k">账号 / 密钥</div><div class="v">${num((s.accounts||[]).length)} / ${num(s.keys)}</div></div>
+  <div class="statband">
+    ${statCell("请求总数", num(m.requests_total), `成功 ${num(m.requests_ok)}`)}
+    ${statCell("成功率", okPct, `错误 ${num(m.requests_error)}`)}
+    ${statCell("上游 429", num(uls), `排队过 ${num(m.queued_total)} 次`, uls>0)}
+    ${statCell("平均等待", num(s.avg_wait_ms)+"<small>ms</small>", `排队超时 ${num(m.queue_timeout)}`)}
+    ${statCell("粘性溢出", num(m.spillovers), `熔断 ${num(m.breaker_opened)} · 复活 ${num(m.breaker_revived)}`)}
+    ${statCell("账号 · 密钥", `${num((s.accounts||[]).length)} / ${num(s.keys)}`, `启用 ${online} 个`)}
   </div>
-  ${signalScope(s)}
   ${liveSection()}
   <div class="card">
     <h2>账号负载</h2>
@@ -1298,35 +1267,351 @@ function liveUseCoarse(){ return LIVE.win==="1h"; }
 function liveSection(){
   const w = LIVE.win==="30s"?"最近 30 秒":(LIVE.win==="5m"?"最近 5 分钟":(LIVE.win==="1h"?"最近 1 小时":"最近 60 秒"));
   return `
-  <div class="card live-panel">
-    <div class="live-head">
-      <h2 style="margin:0">运行实况 · 实时</h2>
-      <span class="live-dot" title="每秒自动采样，图表自动滚动，无需手动刷新"></span>
-      <span class="muted" style="font-size:12px">每秒采样 · 不刷新页面 · 自动滚动（${w}）</span>
-      <span id="liveBusy" class="busy-pill busy-idle" title="正在被网关处理的请求：排队中 + 上游在途 + 还未进入转发的（读请求体/解析/意图判定）">网关空闲</span>
-      <div style="flex:1"></div>
-      ${["30s","60s","5m","1h"].map(x=>`<button class="win-pill ${LIVE.win===x?"on":""}" data-win="${x}">${x}</button>`).join("")}
+  <div class="chain-card">
+    <div class="chain-head">
+      <h2>请求链路</h2>
+      <span class="sub">下游密钥（各软件）→ 网关（FIFO 节拍）→ 账号池 → 上游 · 每秒采样</span>
+      <div class="chain-chips">
+        <span class="chip live idle" id="chLive"><i></i><span id="chLiveTxt">待命</span></span>
+        <span class="chip">到达 <b id="chArrive">0</b>/s</span>
+        <span class="chip">在途 <b id="chInflight">0</b></span>
+        <span class="chip" id="chQueueChip">排队 <b id="chQueue">0</b></span>
+        <span class="chip" id="ch429Chip">429 <b id="ch429">0</b>/min</span>
+        ${["30s","60s","5m","1h"].map(x=>`<button class="win-pill ${LIVE.win===x?"on":""}" data-win="${x}">${x}</button>`).join("")}
+      </div>
     </div>
-    <div class="live-card live-card-accounts">
-      <h3>多账号分配 <span class="muted" style="font-weight:400;font-size:12px">（窗口内完成请求占比）</span></h3>
-      <div class="sub2">一条 0~100% 的堆叠占比条：每段颜色对应一个账号，段宽 = 该账号在窗口内完成的请求占比；每秒平滑滑动。某段消失 = 该账号被限流 / 冷却 / 熔断中，具体名称与占比见下方图例。</div>
-      <canvas class="live-canvas live-canvas-share" id="cvAcc"></canvas>
+    <div class="chain-wrap"><canvas class="chain-canvas" id="cvChain"></canvas></div>
+    <div class="chain-foot">
+      <span class="k"><i style="background:#2563EB"></i>请求（每把下游 key 一条入线）</span>
+      <span class="k"><i style="background:#15803D"></i>响应</span>
+      <span class="k"><i style="background:#B91C1C"></i>429（在网关内消化）</span>
+      <span class="k"><i style="background:#D6D3D1"></i>冷却 / 停用</span>
+      <span class="note" id="chainNote">粒子密度 = 真实到达速率 · 入线粗细按最近日志的下游密钥占比 · 队列槽 = 排队深度</span>
+    </div>
+  </div>
+  <div class="chart-row">
+    <div class="chart-card">
+      <h3>到达密度 <span class="muted">到达 / 节拍 <b id="roRatio">—</b></span></h3>
+      <div class="sub2">每点 = 该秒真实到达数，虚线 = 文本池节拍阈值（<span id="paceVal">—</span> req/s）。越过虚线说明账号已成瓶颈。</div>
+      <canvas class="live-canvas" id="cvPace"></canvas>
+      <div class="live-readout" id="roPace"></div>
+    </div>
+    <div class="chart-card">
+      <h3>多账号分配 <span class="muted">窗口内完成占比</span></h3>
+      <div class="sub2">每段 = 一个账号在窗口内完成的请求占比，每秒平滑滑动。某段消失 = 该账号被限流 / 冷却 / 熔断。</div>
+      <canvas class="live-canvas" id="cvAcc"></canvas>
       <div class="live-legend" id="lgAcc"></div>
     </div>
-    <div class="live-card live-card-load">
-      <h3>负载率 <span class="muted" style="font-weight:400;font-size:12px">（到达速率 ÷ 文本池容量）</span></h3>
-      <div class="sub2">绿 &lt;70% 有余量 · 黄 70~100% 接近打满 · 红 ≥100% 排队在兜底。红虚线 = 池容量 100%。</div>
-      <canvas class="live-canvas" id="cvLoad"></canvas>
-      <div class="live-readout" id="roLoad"></div>
-    </div>
-    <div class="live-card live-card-scale">
-      <h3>处理规模 <span class="muted" style="font-weight:400;font-size:12px">（到达 / 完成 / 在途 / 排队）</span></h3>
-      <div class="sub2">蓝=到达 req/s，绿=完成 req/s，紫虚线=在途，黄面积=排队深度（右轴）。到达贴着完成 = 没积压。</div>
+    <div class="chart-card">
+      <h3>处理规模 <span class="muted">到达 / 完成 / 在途 / 排队</span></h3>
+      <div class="sub2">蓝=到达，绿=完成，紫虚线=在途，黄面积=排队深度（右轴）。到达贴着完成 = 没积压。</div>
       <canvas class="live-canvas" id="cvScale"></canvas>
       <div class="live-readout" id="roScale"></div>
     </div>
-    <div class="muted" style="font-size:11px;margin-top:6px">图表底部竖线：<span style="color:#B91C1C">红 = 上游 429</span> · <span style="color:#B45309">橙 = 熔断打开</span>。</div>
   </div>`;
+}
+
+/* ---------------- 请求链路：真实数据驱动的拓扑动画 ---------------- */
+const CHAIN = { raf:null, last:0, dots:[], spawnAcc:0, flash:0, flash429:0,
+                data:{arrive:0,done:0,queue:0,inflight:0,r429:0,accs:[]},
+                geom:null, idleDrawn:false,
+                reduced:(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) };
+
+function chainClients(){
+  const logs = state.logs||[];
+  const cnt = {};
+  for(const l of logs){ const n=(l.key_name||"未命名").trim()||"未命名"; cnt[n]=(cnt[n]||0)+1; }
+  let list = Object.keys(cnt).map(n=>({name:n, count:cnt[n]}));
+  if(!list.length){
+    list = (state.keys||[]).map(k=>({name:k.name||"未命名", count:k.used_today||0}));
+  }
+  const total = list.reduce((a,b)=>a+b.count,0)||1;
+  const off = {};
+  (state.keys||[]).forEach(k=>{ off[(k.name||"").trim()] = k.enabled===false; });
+  return list.sort((a,b)=>b.count-a.count).slice(0,4)
+    .map(x=>({ name:x.name, count:x.count, share:x.count/total, dead:!!off[x.name] }));
+}
+
+function chainColors(){
+  const cs = getComputedStyle(document.documentElement);
+  const v = n => (cs.getPropertyValue(n)||"").trim() || "#888";
+  return { line:v("--line"), line2:v("--line-2"), ink:v("--ink"), muted:v("--muted"),
+           faint:v("--faint"), panel:v("--panel"), panel2:v("--panel-2"),
+           blue:"#2563EB", green:"#15803D", red:"#B91C1C", amber:"#B45309" };
+}
+
+function chainCurve(a,b,c,d,n){
+  const pts=[];
+  for(let i=0;i<=n;i++){
+    const t=i/n, mt=1-t;
+    pts.push([
+      mt*mt*mt*a[0]+3*mt*mt*t*c[0]+3*mt*t*t*d[0]+t*t*t*b[0],
+      mt*mt*mt*a[1]+3*mt*mt*t*c[1]+3*mt*t*t*d[1]+t*t*t*b[1]
+    ]);
+  }
+  return pts;
+}
+function chainLen(pts){
+  let L=0; for(let i=1;i<pts.length;i++){ L+=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]); }
+  return L;
+}
+function chainAt(pts,L,p){
+  let target=Math.max(0,Math.min(1,p))*L, acc=0;
+  for(let i=1;i<pts.length;i++){
+    const seg=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]);
+    if(acc+seg>=target){
+      const k=seg? (target-acc)/seg : 0;
+      return [pts[i-1][0]+(pts[i][0]-pts[i-1][0])*k, pts[i-1][1]+(pts[i][1]-pts[i-1][1])*k];
+    }
+    acc+=seg;
+  }
+  return pts[pts.length-1];
+}
+
+// 拓扑几何：多个下游密钥 → 网关 → N 个账号节点 → 上游
+function chainGeom(w,h){
+  const accs = CHAIN.data.accs || [], clis = CHAIN.data.clients || [];
+  const narrow = w < 620;
+  const midY = h*0.46;
+  const gw = {x:Math.round(w*(narrow?0.46:0.42)), y:midY, w:narrow?96:128, h:narrow?54:60};
+  const accX = Math.round(w*(narrow?0.76:0.72));
+  const up = {x:w-(narrow?32:54), y:midY, w:narrow?50:70, h:narrow?30:36};
+  const cliX = narrow?36:56;
+  const cliW = narrow?60:96, cliH = narrow?22:24;
+
+  const nCli = Math.max(1, Math.min(narrow?2:4, clis.length));
+  const cstep = nCli>1 ? Math.min(narrow?26:30, (h-64)/(nCli-1)) : 0;
+  const cliNodes = [];
+  for(let i=0;i<nCli;i++){
+    const k = clis[i] || {name:"—", share:0, dead:true};
+    cliNodes.push({ x:cliX, y:midY + (i-(nCli-1)/2)*cstep, w:cliW, h:cliH, key:k });
+  }
+
+  const nAcc = Math.max(1, Math.min(narrow?4:6, accs.length));
+  const astep = nAcc>1 ? Math.min(34, (h-52)/(nAcc-1)) : 0;
+  const nodes = [];
+  for(let i=0;i<nAcc;i++){
+    const a = accs[i] || {name:"—", color:"#A8A29E", share:0, dead:true};
+    nodes.push({ x:accX, y:midY + (i-(nAcc-1)/2)*astep, r:8, acc:a });
+  }
+
+  const cliPaths = cliNodes.map(nd=>{
+    const a=[nd.x+nd.w/2, nd.y], b=[gw.x-gw.w/2-1, gw.y];
+    const pts = chainCurve(a,b,[a[0]+(b[0]-a[0])*0.6,a[1]],[b[0]-(b[0]-a[0])*0.2,b[1]],20);
+    return { pts, len:chainLen(pts), node:nd };
+  });
+
+  const paths = nodes.map(nd=>{
+    const a=[gw.x+gw.w/2, gw.y], b=[nd.x-nd.r-2, nd.y];
+    const seg1 = chainCurve(a,b,[a[0]+(b[0]-a[0])*0.55,a[1]],[b[0]-(b[0]-a[0])*0.18,b[1]],18);
+    const c=[nd.x+nd.r+2, nd.y], d=[up.x-up.w/2, up.y];
+    const seg2 = chainCurve(c,d,[c[0]+(d[0]-c[0])*0.18,c[1]],[d[0]-(d[0]-c[0])*0.55,d[1]],18);
+    const full = seg1.concat(seg2.slice(1));
+    return { pts:full, len:chainLen(full), node:nd };
+  });
+  return { w, h, cliNodes, cliPaths, gw, up, nodes, paths, narrow };
+}
+
+function chainNodeBox(ctx,c,x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x-w/2+r,y-h/2);
+  ctx.arcTo(x+w/2,y-h/2,x+w/2,y+h/2,r);
+  ctx.arcTo(x+w/2,y+h/2,x-w/2,y+h/2,r);
+  ctx.arcTo(x-w/2,y+h/2,x-w/2,y-h/2,r);
+  ctx.arcTo(x-w/2,y-h/2,x+w/2,y-h/2,r);
+  ctx.closePath();
+  ctx.fillStyle=c.panel; ctx.fill();
+  ctx.strokeStyle=c.line2; ctx.lineWidth=1; ctx.stroke();
+}
+
+function chainDraw(dt){
+  const cv=document.getElementById("cvChain");
+  if(!cv) return false;
+  CHAIN.cvEl=cv;
+  const {ctx,w,h}=setupCanvas(cv);
+  const c=chainColors();
+  const G=chainGeom(w,h); CHAIN.geom=G;
+  const D=CHAIN.data;
+  const busy = D.arrive>0.02 || D.queue>0 || D.inflight>0 || D.r429>0;
+
+  // 连线：密钥 → 网关
+  G.cliPaths.forEach(p=>{
+    ctx.beginPath(); ctx.moveTo(p.pts[0][0],p.pts[0][1]);
+    for(let i=1;i<p.pts.length;i++) ctx.lineTo(p.pts[i][0],p.pts[i][1]);
+    ctx.strokeStyle = p.node.key.dead ? c.line : "rgba(37,99,235,.14)";
+    ctx.lineWidth = 1.2; ctx.stroke();
+  });
+  // 账号 → 上游
+  ctx.lineWidth=1; ctx.strokeStyle=c.line;
+  ctx.beginPath(); ctx.moveTo(G.up.x-G.up.w/2,G.up.y); ctx.lineTo(G.nodes.length?G.nodes[G.nodes.length-1].x+G.nodes[G.nodes.length-1].r+2:G.up.x-30,G.up.y); ctx.stroke();
+  G.paths.forEach(p=>{
+    ctx.beginPath();
+    ctx.moveTo(p.pts[0][0],p.pts[0][1]);
+    for(let i=1;i<p.pts.length;i++) ctx.lineTo(p.pts[i][0],p.pts[i][1]);
+    ctx.strokeStyle = p.node.acc.dead ? c.line : (p.node.acc.agg? "rgba(120,113,108,.28)" : "rgba(37,99,235,.16)");
+    ctx.lineWidth = p.node.acc.dead ? 1 : (p.node.acc.agg? 1.8 : 1.4);
+    if(p.node.acc.agg) ctx.setLineDash([4,3]);
+    ctx.stroke(); ctx.setLineDash([]);
+  });
+
+  // 下游密钥（一个软件一把 key，各自一条入线）
+  G.cliNodes.forEach(nd=>{
+    const dead=nd.key.dead;
+    chainNodeBox(ctx,c,nd.x,nd.y,nd.w,nd.h,6);
+    ctx.textAlign="left"; ctx.textBaseline="middle";
+    ctx.fillStyle = dead? c.faint : c.ink;
+    ctx.font = (G.narrow?"500 9px ":"500 10px ")+FONT;
+    const nm=(nd.key.name||"—");
+    ctx.fillText(nm.length>6? nm.slice(0,6)+"…" : nm, nd.x-nd.w/2+7, nd.y);
+    if(!G.narrow){
+      ctx.textAlign="right"; ctx.fillStyle=dead? c.faint : c.muted; ctx.font="9px "+FONT;
+      ctx.fillText(nd.key.count>0? String(nd.key.count) : "—", nd.x+nd.w/2-6, nd.y);
+    }
+  });
+  if(G.cliNodes.length){
+    ctx.textAlign="left"; ctx.fillStyle=c.faint; ctx.font="9px "+FONT; ctx.textBaseline="alphabetic";
+    ctx.fillText("下游密钥", G.cliNodes[0].x-G.cliNodes[0].w/2, G.cliNodes[0].y-G.cliNodes[0].h/2-5);
+  }
+
+  // 网关（含队列槽）
+  chainNodeBox(ctx,c,G.gw.x,G.gw.y,G.gw.w,G.gw.h,9);
+  ctx.textAlign="center"; ctx.textBaseline="middle";
+  ctx.fillStyle=c.muted; ctx.font=(G.narrow?"500 9px ":"500 10px ")+FONT;
+  ctx.fillText(G.narrow?"网关 · FIFO":"网关 · FIFO 节拍", G.gw.x, G.gw.y-22);
+  const slots=Math.min(10, D.queue);
+  const sw=7, gap=3, total=10*sw+9*gap;
+  const sx=G.gw.x-total/2;
+  for(let i=0;i<10;i++){
+    ctx.fillStyle = i<slots ? c.amber : "rgba(0,0,0,.10)";
+    ctx.fillRect(sx+i*(sw+gap), G.gw.y-7, sw, 9);
+  }
+  ctx.fillStyle=D.queue>0? c.ink : c.muted; ctx.font="600 10px "+FONT;
+  ctx.fillText("排队 "+D.queue+" · 在途 "+D.inflight, G.gw.x, G.gw.y+14);
+
+  // 账号节点
+  G.nodes.forEach(nd=>{
+    const dead=nd.acc.dead, agg=nd.acc.agg;
+    if(agg){
+      const bw=17, bh=13;
+      ctx.beginPath();
+      const x=nd.x-bw, y=nd.y-bh/2, r=6;
+      ctx.moveTo(x+r,y); ctx.arcTo(x+bw,y,x+bw,y+bh,r); ctx.arcTo(x+bw,y+bh,x,y+bh,r);
+      ctx.arcTo(x,y+bh,x,y,r); ctx.arcTo(x,y,x+bw,y,r); ctx.closePath();
+      ctx.fillStyle=c.panel; ctx.fill();
+      ctx.setLineDash([3,2]); ctx.strokeStyle=c.line2; ctx.lineWidth=1.2; ctx.stroke(); ctx.setLineDash([]);
+      ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.fillStyle=c.muted; ctx.font="9px "+FONT;
+      ctx.fillText("+"+(nd.acc.name.replace(/\D/g,"")||"n"), nd.x, nd.y);
+    }else{
+      ctx.beginPath(); ctx.arc(nd.x,nd.y,nd.r,0,Math.PI*2);
+      ctx.fillStyle = dead? c.panel2 : (nd.acc.color||c.blue);
+      ctx.globalAlpha = dead?1:0.9; ctx.fill(); ctx.globalAlpha=1;
+      ctx.strokeStyle = dead? c.line2 : "#fff"; ctx.lineWidth=1.5; ctx.stroke();
+    }
+    const lx = nd.x + (nd.acc.agg? 22 : nd.r+6);
+    ctx.textAlign="left";
+    ctx.fillStyle = dead? c.faint : c.ink;
+    ctx.font=(G.narrow?"500 9px ":"500 10px ")+FONT;
+    if(!nd.acc.agg) ctx.fillText((nd.acc.name||"—").slice(0,G.narrow?5:8), lx, nd.y-(G.narrow?0:4));
+    else { ctx.fillStyle=c.faint; ctx.fillText("其余", lx, nd.y-(G.narrow?0:4)); }
+    ctx.fillStyle = dead? c.faint : c.muted;
+    if(!G.narrow){
+      ctx.font="10px "+FONT;
+      ctx.fillText(dead?"冷却":(nd.acc.share>0? Math.round(nd.acc.share*100)+"%":"—"), lx, nd.y+7);
+    }
+  });
+
+  // 上游
+  chainNodeBox(ctx,c,G.up.x,G.up.y,G.up.w,G.up.h,7);
+  if(CHAIN.flash429>0){
+    ctx.beginPath(); ctx.arc(G.up.x,G.up.y,26+10*(1-CHAIN.flash429),0,Math.PI*2);
+    ctx.strokeStyle="rgba(185,28,28,"+(CHAIN.flash429*0.55)+")"; ctx.lineWidth=2; ctx.stroke();
+  }
+  ctx.textAlign="center"; ctx.textBaseline="middle";
+  ctx.fillStyle=c.muted; ctx.font="500 10px "+FONT;
+  ctx.fillText("上游", G.up.x, G.up.y-8);
+  ctx.fillStyle=D.r429>0?c.red:c.ink; ctx.font="600 11px "+FONT;
+  ctx.fillText(D.r429>0? D.r429+" 429/m":"正常", G.up.x, G.up.y+7);
+
+  // 空闲：画一次静态图，不跑粒子
+  if(!busy){
+    ctx.textAlign="center"; ctx.fillStyle=c.faint; ctx.font="11px "+FONT;
+    ctx.fillText("当前无流量 · 链路待命", w/2, h-12);
+    CHAIN.dots.length=0; CHAIN.idleDrawn=true;
+    return true;
+  }
+  CHAIN.idleDrawn=false;
+
+  // 粒子推进
+  const moving = !CHAIN.reduced;
+  if(moving && dt>0){
+    CHAIN.spawnAcc += Math.min(12, D.arrive) * dt;
+    // 按下游密钥占比挑入线，再按账号占比挑出线
+    const pick = (arr)=>{
+      if(!arr.length) return null;
+      const tot = arr.reduce((a,b)=>a+(b.node.key?.share||b.node.acc?.share||0),0);
+      if(tot<=0) return arr[Math.floor(Math.random()*arr.length)];
+      let r=Math.random()*tot;
+      for(const x of arr){ r -= (x.node.key?.share||x.node.acc?.share||0); if(r<=0) return x; }
+      return arr[arr.length-1];
+    };
+    while(CHAIN.spawnAcc>=1 && CHAIN.dots.length<80){
+      CHAIN.spawnAcc-=1;
+      const cp = pick(G.cliPaths), ap = pick(G.paths);
+      if(!ap) break;
+      const pre = cp? cp.pts : [];
+      const pts = pre.concat(ap.pts);
+      const len = chainLen(pts);
+      const gwP = pre.length? chainLen(pre)/len : 0;
+      const dur = 1.8 + Math.random()*0.6;
+      CHAIN.dots.push({ path:pts, len, p:0, v:1/dur, kind:"req", gwP,
+        stall: D.queue>0? Math.min(0.9, 0.05+D.queue*0.05) : 0 });
+    }
+    CHAIN.flash429 = Math.max(CHAIN.flash429 - dt*0.9, 0);
+    for(const d of CHAIN.dots){
+      if(d.hold>0){ d.hold-=dt; continue; }
+      d.p += d.v*dt;
+      if(d.kind==="req" && d.p>d.gwP && d.stall>0){ d.hold=d.stall; d.stall=0; }
+      if(d.p>=1){
+        d.kind="res"; d.p=1; d.v=-Math.abs(d.v); d.hold=0.1;
+        if(Math.random()<Math.min(0.5, D.r429/60*3)){ d.kind="429"; CHAIN.flash429=1; }
+      }
+      // 429 在网关内被消化，不会回到客户端
+      if(d.kind==="429" && d.p<=d.gwP+0.02) d.dead=true;
+      if(d.p<=0.0005) d.dead=true;
+    }
+    CHAIN.dots = CHAIN.dots.filter(d=>!d.dead && d.p<=1.0001 && d.p>=-0.001);
+  }
+
+  // 粒子绘制
+  for(const d of CHAIN.dots){
+    const oy = d.kind==="req"? 0 : 8;   // 回程走下半侧，方向一眼可读
+    const pos = chainAt(d.path, d.len, Math.max(0,Math.min(1,d.p))); pos[1]+=oy;
+    const prev = chainAt(d.path, d.len, Math.max(0,Math.min(1,d.p - Math.sign(d.v)*0.045))); prev[1]+=oy;
+    const col = d.kind==="429"? c.red : (d.kind==="res"? c.green : c.blue);
+    ctx.beginPath(); ctx.moveTo(prev[0],prev[1]); ctx.lineTo(pos[0],pos[1]);
+    ctx.strokeStyle=col; ctx.globalAlpha=0.25; ctx.lineWidth=2.4; ctx.stroke(); ctx.globalAlpha=1;
+    ctx.beginPath(); ctx.arc(pos[0],pos[1], d.kind==="429"?3.2:2.4, 0, Math.PI*2);
+    ctx.fillStyle=col; ctx.fill();
+  }
+  return true;
+}
+
+function chainLoop(ts){
+  const cv=document.getElementById("cvChain");
+  if(!cv){ CHAIN.raf=null; CHAIN.cvEl=null; return; }
+  const dt = CHAIN.last? Math.min(0.08,(ts-CHAIN.last)/1000) : 0;
+  CHAIN.last = ts;
+  const D=CHAIN.data;
+  const busy = D.arrive>0.02 || D.queue>0 || D.inflight>0 || D.r429>0;
+  // 视图重渲染会换掉 canvas 元素，必须重画一次（否则空图定格）
+  if(cv!==CHAIN.cvEl || busy || !CHAIN.idleDrawn) chainDraw(dt);
+  CHAIN.raf = requestAnimationFrame(chainLoop);
+}
+function chainStart(){
+  if(CHAIN.raf) return;
+  if(CHAIN.reduced){ chainDraw(0); return; }
+  CHAIN.last=0;
+  CHAIN.raf = requestAnimationFrame(chainLoop);
 }
 
 function setupCanvas(cv){
@@ -1472,42 +1757,76 @@ function liveAccCols(slice){
 
 function drawLive(){
   if(!LIVE.hist) return;
-  const cvL=document.getElementById("cvLoad"), cvS=document.getElementById("cvScale"), cvA=document.getElementById("cvAcc");
-  if(!cvL||!cvS||!cvA) return;
+  const cvP=document.getElementById("cvPace"), cvS=document.getElementById("cvScale"), cvA=document.getElementById("cvAcc");
+  if(!cvP||!cvS||!cvA) return;
   const slice=(LIVE.hist.points||[]).slice(-liveWantPoints());
   if(!slice.length){
-    emptyHint(cvL,"采样中…"); emptyHint(cvS,"采样中…"); emptyHint(cvA,"采样中…"); return;
+    emptyHint(cvP,"采样中…"); emptyHint(cvS,"采样中…"); emptyHint(cvA,"采样中…"); return;
   }
   const events=slice.map(p=>p.events||0);
+  const last=slice[slice.length-1]||{};
 
-  // 「网关正在干活吗」——低频大任务时负载率恒接近 0，这里用绝对数说话。
-  // pending = 所有已进网关但还没走完的请求（含读请求体/排队/上游往返）。
-  const last0=slice[slice.length-1]||{};
-  const busy=(last0.pending||0)+(last0.queue_depth||0)+(last0.inflight||0);
-  const busyEl=document.getElementById("liveBusy");
-  if(busyEl){
-    const half=Math.max(1,Math.round(slice.length/2));
-    const sustained=slice.slice(-half).every(p=>((p.pending||0)+(p.inflight||0))>0);
-    busyEl.className="busy-pill "+(busy===0?"busy-idle":(sustained?"busy-warn":"busy-on"));
-    busyEl.textContent = busy===0?"网关空闲":`网关正在处理 ${busy} 个请求`;
-    busyEl.title = sustained
-      ? "连续多个采样点都有请求没走完——若客户端一直在等，说明请求卡在网关内（见 healthz 的 pending）"
-      : "正在被处理的请求数：待转发 + 排队 + 上游在途";
+  // ① 链路 chips
+  const D={ arrive:last.arrive_rps||0, done:last.done_rps||0, queue:last.queue_depth||0,
+            inflight:last.inflight||0, r429:last.r429_pm||0 };
+  const set=(id,v)=>{ const el=document.getElementById(id); if(el) el.textContent=v; };
+  set("chArrive", D.arrive.toFixed(1));
+  set("chInflight", D.inflight);
+  set("chQueue", D.queue);
+  set("ch429", D.r429);
+  const qc=document.getElementById("chQueueChip"); if(qc) qc.className="chip"+(D.queue>0?" hot":"");
+  const rc=document.getElementById("ch429Chip"); if(rc) rc.className="chip"+(D.r429>0?" hot":"");
+  const live=document.getElementById("chLive"), liveTxt=document.getElementById("chLiveTxt");
+  const busy=D.arrive>0.02||D.queue>0||D.inflight>0||D.r429>0;
+  if(live){ live.className="chip live"+(busy?"":" idle"); }
+  if(liveTxt) liveTxt.textContent = busy? "链路运行中" : "待命";
+
+  // ② 账号占比 → 链路分支（取前 5，带冷却/停用标记）
+  const meta=LIVE.meta||[];
+  const cols=liveAccCols(slice);
+  const sums=new Array(meta.length).fill(0);
+  for(const col of cols){ for(let i=0;i<meta.length;i++){ sums[i]+=(col[i]||0); } }
+  const lt=sums.reduce((a,b)=>a+b,0)||0;
+  const deadMap={};
+  (state.stats?.accounts||[]).forEach(a=>{ deadMap[a.id] = !a.enabled || (a.penalty_remaining_ms||0)>0; });
+  // 账号很多时只画前 N 条，其余合并成一条聚合分支（否则 20 个账号全画出来会糊成一片）
+  const allAcc = meta.map((m,i)=>({
+    id:m.id, name:m.name, color:m.color,
+    share: lt? (sums[i]||0)/lt : 0,
+    dead: !!deadMap[m.id]
+  })).sort((a,b)=>b.share-a.share);
+  const NACC = (window.innerWidth<620)? 3 : 5;
+  let accs = allAcc.slice(0, NACC);
+  if(allAcc.length > NACC){
+    const rest = allAcc.slice(NACC);
+    accs = accs.concat([{
+      id:"__agg__", name:"其余 "+rest.length, color:"#A8A29E", agg:true,
+      share: rest.reduce((a,b)=>a+b.share,0),
+      dead: rest.every(r=>r.dead)
+    }]);
   }
+  CHAIN.data = Object.assign({}, D, { accs, clients: chainClients() });
 
-  // ① 负载率
-  const load=slice.map(p=>p.load_pct||0);
-  const cur=load[load.length-1]||0;
-  const peak=Math.max.apply(null,load);
-  const avg=load.reduce((a,b)=>a+b,0)/load.length;
-  const c1=cur>=100?"#B91C1C":(cur>=70?"#B45309":"#2563EB");
-  drawLines(cvL,[{data:load,color:c1,fill:true}],{leftMax:Math.max(120,peak)*1.1,refY:[{v:100,color:"#B91C1C"}],events});
-  document.getElementById("roLoad").innerHTML=
-    `<div><b style="color:${c1}">${cur.toFixed(0)}%</b><span>当前负载率</span></div>
-     <div><b>${peak.toFixed(0)}%</b><span>窗口峰值</span></div>
-     <div><b>${avg.toFixed(0)}%</b><span>窗口均值</span></div>`;
+  // ③ 到达密度（含节拍阈值）
+  const pace=slice.map(p=>p.arrive_rps||0);
+  const intervalMs=(state.stats?.arrival?.text_interval_ms)||0;
+  const thr = intervalMs? 1000/intervalMs : 0;
+  const peak=Math.max.apply(null,pace);
+  const avg=pace.reduce((a,b)=>a+b,0)/pace.length;
+  const cur=pace[pace.length-1]||0;
+  const ratio = thr>0 ? avg/thr : 0;
+  const c1 = ratio>=1? "#15803D" : (ratio>=0.5? "#2563EB" : "#B45309");
+  drawLines(cvP,[{data:pace,color:"#2563EB",fill:true}],
+    {leftMax:Math.max(2,peak,thr)*1.25, refY: thr? [{v:thr,color:"#B45309"}]:[], events});
+  set("paceVal", thr? thr.toFixed(2):"—");
+  const roR=document.getElementById("roRatio");
+  if(roR){ roR.textContent = thr? ratio.toFixed(1)+"×":"—"; roR.style.color=c1; }
+  document.getElementById("roPace").innerHTML=
+    `<div><b style="color:${c1}">${cur.toFixed(2)}</b><span>当前 req/s</span></div>
+     <div><b>${avg.toFixed(2)}</b><span>窗口均值</span></div>
+     <div><b>${peak.toFixed(1)}</b><span>峰值</span></div>`;
 
-  // ② 处理规模
+  // ④ 处理规模
   const arrive=slice.map(p=>p.arrive_rps||0), done=slice.map(p=>p.done_rps||0);
   const inf=slice.map(p=>p.inflight||0), q=slice.map(p=>p.queue_depth||0);
   const lmax=Math.max(5,Math.max.apply(null,arrive.concat(done,inf)))*1.25;
@@ -1518,32 +1837,29 @@ function drawLive(){
     {data:done,color:"#15803D"},
     {data:inf,color:"#64748B",width:1.5,dash:[4,3]}
   ],{leftMax:lmax,rightMax:rmax,events});
-  const last=slice[slice.length-1]||{};
   document.getElementById("roScale").innerHTML=
     `<div><b style="color:#2563EB">${(last.arrive_rps||0).toFixed(1)}</b><span>到达 req/s</span></div>
      <div><b style="color:#15803D">${(last.done_rps||0).toFixed(1)}</b><span>完成 req/s</span></div>
      <div><b style="color:#64748B">${last.inflight||0}</b><span>上游在途</span></div>
      <div><b style="color:#B45309">${last.queue_depth||0}</b><span>排队</span></div>
-     <div><b>${last.pending||0}</b><span>待转发</span></div>
-     <div><b>${last.r429_pm||0}</b><span>429/分钟</span></div>`;
+     <div><b>${last.pending||0}</b><span>待转发</span></div>`;
 
-  // ③ 多账号分配（动态直方图）
-  const meta=LIVE.meta||[];
-  const cols=liveAccCols(slice);
+  // ⑤ 多账号分配（堆叠占比条 + 缓动）
   drawAccountBars(cvA,meta,cols,events);
-  // 图例与直方图同口径：窗口内累计完成量占比（不是最后一秒）
-  const sums=new Array(meta.length).fill(0);
-  for(const col of cols){ for(let i=0;i<meta.length;i++){ sums[i]+=(col[i]||0); } }
-  const lt=sums.reduce((a,b)=>a+b,0)||0;
-  document.getElementById("lgAcc").innerHTML = meta.map((m,i)=>{
-    const pct = lt>0 ? Math.round((sums[i]||0)/lt*100) : 0;
-    return `<span class="lg"><i style="background:${m.color}"></i>${esc(m.name||m.id||("账号"+(i+1)))} ${pct}%</span>`;
-  }).join("") || `<span class="muted">还没有账号</span>`;
+  const ranked = meta.map((m,i)=>({m, pct: lt>0? Math.round((sums[i]||0)/lt*100):0}))
+                     .sort((a,b)=>b.pct-a.pct);
+  const shown = ranked.slice(0,6), rest = ranked.length-shown.length;
+  document.getElementById("lgAcc").innerHTML = (shown.map(({m,pct})=>
+      `<span class="lg"><i style="background:${m.color}"></i>${esc(m.name||m.id||("账号"+(i+1)))} ${pct}%</span>`).join("")
+      + (rest>0? `<span class="lg">其余 ${rest} 个</span>`:""))
+    || `<span class="muted">还没有账号</span>`;
+
+  chainStart();
 }
 
 async function liveTick(){
   if(state.tab!=="overview" || document.visibilityState!=="visible") return;
-  if(!document.getElementById("cvLoad")) return;
+  if(!document.getElementById("cvChain")) return;
   try{
     LIVE.hist = await api("/api/metrics-history?win="+(liveUseCoarse()?"coarse":"fine"));
     LIVE.meta = LIVE.hist.accounts||[];
@@ -1554,7 +1870,7 @@ function startLiveTimer(){
   if(LIVE.timer) return;
   LIVE.timer = setInterval(liveTick, 1000);
   document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="visible") liveTick(); });
-  window.addEventListener("resize", ()=>{ if(state.tab==="overview") drawLive(); });
+  window.addEventListener("resize", ()=>{ if(state.tab==="overview"){ drawLive(); chainDraw(0); } });
   // 直方图缓动：两次采样之间用 rAF 让条形连续滑动（只在总览页且页面可见时绘制，
   // barMoving 为 false 即已收敛，空转即可）。
   const loop=()=>{
