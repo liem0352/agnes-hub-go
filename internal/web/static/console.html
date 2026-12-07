@@ -1079,6 +1079,13 @@ function viewSettings(){
       </label>
       <div class="hint">仅改出队顺序、不破坏该池 RPM 节拍；多任务并发卡顿明显时打开。</div>
     </div>
+    <div style="margin-top:10px">
+      <label for="s_spread_load" style="display:flex;gap:8px;align-items:center;cursor:pointer">
+        <input type="checkbox" id="s_spread_load" style="flex:0 0 16px;width:16px;height:16px;margin:0;padding:0" ${s.spread_load?"checked":""}>
+        <span>分散负载：把请求摊到全部账号（榨干聚合 RPM）</span>
+      </label>
+      <div class="hint">关闭时保留软粘性——同一客户端会话钉在一个号上（上下文稳定），但 20 个号只有前几个在转、单号易 429。开启后按「用得最少 + 在途最少 + 等待最短」摊到全部可用账号，总吞吐逼近各号 RPM 之和、单号 429 骤降；代价是同一任务的上下文可能跨号。</div>
+    </div>
     <div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--border)">
       <label for="s_auto_scenario" style="display:flex;gap:8px;align-items:center;cursor:pointer">
         <input type="checkbox" id="s_auto_scenario" style="flex:0 0 16px;width:16px;height:16px;margin:0;padding:0" ${state.scenarioData&&state.scenarioData.auto_scenario?"checked":""}>
@@ -1247,6 +1254,7 @@ function bindSettingsEvents(){
       free_text_rpm:Number(g("s_free_text_rpm")),
       scenario:g("s_scenario"),
       text_two_level_queue:document.getElementById("s_two_level")?document.getElementById("s_two_level").checked:false,
+      spread_load:document.getElementById("s_spread_load")?document.getElementById("s_spread_load").checked:false,
       auto_scenario:document.getElementById("s_auto_scenario")?document.getElementById("s_auto_scenario").checked:false,
       rate_limit_retry_max:Number(document.getElementById("s_rl_retry_max")?document.getElementById("s_rl_retry_max").value:0),
       rate_limit_wait_budget_ms:Number(document.getElementById("s_rl_wait_budget_s")?document.getElementById("s_rl_wait_budget_s").value*1000:0)
@@ -1369,6 +1377,25 @@ const CHAIN = { raf:null, last:0, dots:[], spawnAcc:0, flash429:0,
 function chainDeadMap(){
   const m={};
   (state.stats?.accounts||[]).forEach(a=>{ m[a.id]=!a.enabled || (a.penalty_remaining_ms||0)>0; });
+  return m;
+}
+// 账号背后的上游（按 access_type + base_url 归类），链路节点上实时标注，
+// 让「请求最终去了哪个上游」一眼可见。
+function chainUpstreamOf(a){
+  const t=(a?.access_type||"").toLowerCase();
+  const u=(a?.base_url||"").toLowerCase();
+  if(t==="amd"||u.includes("amd")) return "AMD";
+  if(t==="openrouter"||u.includes("openrouter")) return "OR";
+  if(u.includes(".cn")||t==="cn") return "中";
+  if(u.includes(".com")||t==="com") return "国";
+  if(t==="tokenplan") return "Tok";
+  if(t==="enterprise") return "企业";
+  return "Agnes";
+}
+// id → 上游标签（来自 stats 快照，随 5s 轮询实时刷新）
+function chainUpstreamMap(){
+  const m={};
+  (state.stats?.accounts||[]).forEach(a=>{ m[a.id]=chainUpstreamOf(a); });
   return m;
 }
 
@@ -1574,11 +1601,17 @@ function chainDraw(dt){
     ctx.fillStyle = dead? c.faint : (hot? c.ink : "rgba(0,0,0,.42)");
     ctx.font=(G.narrow?"500 9px ":"500 10px ")+FONT;
     ctx.fillText((a.name||"—"), nameX, nd.y-(G.narrow?0:4));
-    // 状态字样只给「在途 / 冷却停用」写，空闲不写（避免 20 个号糊成一墙字）
-    if(!G.narrow && (hot||dead)){
+    // 第二行：背后上游（实时）+ 状态。空闲号也显示上游（「去哪」始终可见），状态字样只给在途/冷却写
+    if(!G.narrow){
       ctx.font="9px "+FONT; ctx.textBaseline="middle";
-      if(dead){ ctx.fillStyle=c.faint; ctx.fillText("冷却/停用", nameX, nd.y+6); }
-      else { ctx.fillStyle=c.blue; ctx.fillText(a.inflight+" 在途", nameX, nd.y+6); }
+      const up=a.upstream||"";
+      const upPart = up? up+" 上游" : "";
+      const stPart = hot? " · "+a.inflight+" 在途" : (dead? " · 冷却/停用" : "");
+      const line = (upPart+stPart).replace(/^ · /," ");
+      if(upPart||stPart){
+        ctx.fillStyle = hot? c.blue : (dead? c.faint : "rgba(0,0,0,.34)");
+        ctx.fillText(line, nameX, nd.y+6);
+      }
     }
   });
 
@@ -1836,11 +1869,13 @@ function drawLive(){
   const lt=sums.reduce((a,b)=>a+b,0)||0;
   const deadMap=chainDeadMap();
   const inflMap=LIVE.inflight?.accounts||{};   // 账号 id → 当前在途数
+  const upMap=chainUpstreamMap();              // 账号 id → 背后上游（中/国/AMD/…）
   // 全量账号（不再截断 / 聚合），在途数来自 /api/inflight 实时值
   const accs = meta.map((m,i)=>({
     id:m.id, name:m.name, color:m.color,
     inflight: inflMap[m.id]||0,
-    dead: !!deadMap[m.id]
+    dead: !!deadMap[m.id],
+    upstream: upMap[m.id]||""
   }));
   const keys=(LIVE.inflight?.keys||[]).map(n=>({ name:n, count:LIVE.inflight?.key_counts?.[n]||1 }));
   // 「只看活跃」：账号池只留在途或冷却/停用的号，隐藏空闲；默认全量

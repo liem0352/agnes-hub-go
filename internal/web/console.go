@@ -1246,6 +1246,8 @@ func applySettings(st *config.Settings, p map[string]any) {
 	i("keepalive_interval_ms", &st.KeepaliveMS)
 	s2("affinity_mode", &st.AffinityMode)
 	s2("region_priority", &st.RegionPriority)
+	// 分散负载：摊开 N 个账号榨干聚合 RPM（默认关，保留软粘性）
+	b("spread_load", &st.SpreadLoad)
 	// /v1/responses 路由模式与探测缓存（分钟）：非法模式在 Reload 归一化时回落 auto。
 	s2("responses_mode", &st.ResponsesMode)
 	i("responses_probe_ttl_min", &st.ResponsesProbeTTLMin)

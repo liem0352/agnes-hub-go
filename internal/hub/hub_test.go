@@ -602,6 +602,57 @@ func TestNoteRequestFeedsLoadProfile(t *testing.T) {
 	}
 }
 
+// TestSpreadLoadSpreadsAcrossAccounts 是「榨干 N 个账号 RPM」的回归。
+//
+// 两个条件完全相同的账号：A 已被大量使用（累计请求多），B 几乎没用（新鲜）。
+// 同一会话被粘性绑在 A 上。
+//   - 关闭分散负载（默认）：软粘性把请求钉在 A 上 —— 这正是「20 个号只有前几个在转」
+//     的根因，单号易 429。
+//   - 开启分散负载：忽略粘性，摊到「用得最少」的 B —— 让池子被完整用起来。
+func TestSpreadLoadSpreadsAcrossAccounts(t *testing.T) {
+	// 造一个「A 热、B 冷」的账号池
+	build := func(spread bool) (*Hub, *config.Store, *config.Account, *config.Account) {
+		h, store := newTestHub(t, func(s *config.Settings) { s.SpreadLoad = spread })
+		a := store.AddAccount("热号", "sk-a", "free", "",
+			manifest([]string{"agnes-2.5-flash"}, []string{}, []string{}))
+		b := store.AddAccount("冷号", "sk-b", "free", "",
+			manifest([]string{"agnes-2.5-flash"}, []string{}, []string{}))
+		// 让 A 显得「用过很多」，B 几乎没用
+		store.MutateAccountNoSave(a.ID, func(x *config.Account) bool { x.Stats.Requests = 1000; return true })
+		store.MutateAccountNoSave(b.ID, func(x *config.Account) bool { x.Stats.Requests = 0; return true })
+		h.Reload()
+		return h, store, a, b
+	}
+
+	// 关闭（默认）：粘性把请求钉在绑定号 A 上
+	{
+		h, store, a, _ := build(false)
+		const session = "ses:sticky"
+		store.Bind(session, a.ID)
+		res, err := h.Pick(session, "text", "", "", nil)
+		if err != nil {
+			t.Fatalf("选号失败：%v", err)
+		}
+		if res.Account.ID != a.ID {
+			t.Fatalf("关闭分散负载应沿用粘性绑定号A（热号），实际选中 %s", res.Account.Name)
+		}
+	}
+
+	// 开启：忽略粘性，摊到用得最少的 B（冷号）
+	{
+		h, store, a, b := build(true)
+		const session = "ses:spread"
+		store.Bind(session, a.ID) // 先把会话粘在热号 A 上（模拟「前几个号被占满」）
+		res, err := h.Pick(session, "text", "", "", nil)
+		if err != nil {
+			t.Fatalf("选号失败：%v", err)
+		}
+		if res.Account.ID != b.ID {
+			t.Fatalf("开启分散负载应摊到用得最少的冷号B，实际选中 %s", res.Account.Name)
+		}
+	}
+}
+
 // TestRecommendScenarioRoutesByProfile RecommendScenario 是纯函数，必须按画像
 // 稳定映射到对应情景（高 429→batch、生图高→image、视频高→auto、
 // 文本多并发→workbuddy、纯文本低并发→code、空负载→default）。

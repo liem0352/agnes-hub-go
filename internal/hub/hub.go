@@ -860,10 +860,19 @@ type PickResult struct {
 // pickWithPriority 选择账号：优先级（数字越大越优先）为第一排序键，
 // 同优先级内按「首选区域 → 预计等待 → 在途」排序。这样手动调高的账号会稳定顶到前面，
 // 而区域优先级退化为同优先级内的次级偏好（与「cn_first / com_first」语义一致）。
+//
+// spread=true（分散负载）时：跳过区域偏好与会话分散维度，按「累计用得最少 → 在途
+// 最少 → 预计等待最短」选最闲的号，让 N 个账号被均匀摊开、榨干整个池的聚合 RPM，
+// 避免软粘性把压力堆在前几个号上导致单号 429。
 func (h *Hub) pickWithPriority(poolClass string, exclude map[string]bool, requiredModel string) *config.Account {
 	s := h.Settings()
-	// regionBias = 站点优先级是否参与排序；random 模式不做区域偏向（每次请求
-	// 由 relay 随机选站，排序本就不应再按区域偏袒）。
+	return h.pickWithPriorityMode(poolClass, exclude, requiredModel, s.SpreadLoad)
+}
+
+func (h *Hub) pickWithPriorityMode(poolClass string, exclude map[string]bool, requiredModel string, spread bool) *config.Account {
+	s := h.Settings()
+	// regionBias = 站点优先级是否参与排序；random 模式或分散负载时不做区域偏向
+	// （分散模式下目标是摊开所有号，区域偏袒反而会集中压力）。
 	regionBias := true
 	primaryCN := true // 默认 cn_first
 	switch s.RegionPriority {
@@ -874,6 +883,9 @@ func (h *Hub) pickWithPriority(poolClass string, exclude map[string]bool, requir
 	default: // random / 未知 → 不按区域排序
 		regionBias = false
 	}
+	if spread {
+		regionBias = false
+	}
 
 	bestAcc := (*config.Account)(nil)
 	bestScore := pickScore{}
@@ -881,12 +893,14 @@ func (h *Hub) pickWithPriority(poolClass string, exclude map[string]bool, requir
 	bindCnt := h.store.BindingsCountByAccount() // 账号 → 活跃任务（会话）绑定数
 	for _, a := range h.Candidates(poolClass, exclude, requiredModel) {
 		sc := pickScore{
-			priority:    a.Priority,
-			budgetTier:  h.budgetTier(a, s.RoutingMode),
-			regionMatch: !regionBias || config.IsCNHost(a.BaseURL) == primaryCN,
-			sessions:    bindCnt[a.ID],
-			wait:        h.Pacer(a, poolClass).ProjectedWait(),
-			inflight:    h.Inflight(a.ID),
+			priority:     a.Priority,
+			budgetTier:   h.budgetTier(a, s.RoutingMode),
+			regionMatch:  !regionBias || config.IsCNHost(a.BaseURL) == primaryCN,
+			sessions:     bindCnt[a.ID],
+			wait:         h.Pacer(a, poolClass).ProjectedWait(),
+			inflight:     h.Inflight(a.ID),
+			used:         a.Stats.Requests,
+			spread:       spread,
 		}
 		if !init || sc.betterThan(bestScore) {
 			bestAcc, bestScore, init = a, sc, true
@@ -903,6 +917,8 @@ type pickScore struct {
 	sessions    int // 该账号当前被多少个活跃任务（粘性会话）绑定；新任务优先分散到没人用的号
 	wait        time.Duration
 	inflight    int
+	used        int64 // 该账号累计请求数（持久化）；分散模式下「用得最少」优先，让池子被摊开
+	spread      bool  // 是否处于分散负载模式
 }
 
 func (s pickScore) betterThan(o pickScore) bool {
@@ -912,6 +928,20 @@ func (s pickScore) betterThan(o pickScore) bool {
 	// 路由偏好（RoutingMode）：同一优先级内，先吃「更该用的那一类」。
 	if s.budgetTier != o.budgetTier {
 		return s.budgetTier < o.budgetTier
+	}
+	// 分散负载：摊开整个池——「用得最少 → 在途最少 → 预计等待最短」。
+	// 不看区域/会话粘性，确保每个号都轮到，榨干聚合 RPM、压低单号 429。
+	if s.spread || o.spread {
+		if s.used != o.used {
+			return s.used < o.used
+		}
+		if s.inflight != o.inflight {
+			return s.inflight < o.inflight
+		}
+		if s.wait != o.wait {
+			return s.wait < o.wait
+		}
+		return s.sessions < o.sessions
 	}
 	if s.regionMatch != o.regionMatch {
 		return s.regionMatch // 同优先级内首选区域更优
@@ -994,8 +1024,13 @@ func (h *Hub) Pick(sessionKey, poolClass, pinned, requiredModel string, exclude 
 	candidates := h.Candidates(poolClass, exclude, requiredModel)
 	poolCandidates := healthy(candidates)
 
-	// --- 软粘性：绑定账号健康且不拥堵时沿用，否则溢出改派 ---
-	if bound != nil && h.PenaltyRemaining(bound.ID) <= 0 {
+	// 分散负载：开启后不再把会话粘死在绑定号上（否则大客户端会把前几个号挤满、
+	// 其余闲置、单号 429），改按「用得最少 + 在途最少 + 等待最短」摊到全部账号，
+	// 榨干整个池的聚合 RPM。未开启时保留软粘性（上下文稳定）。
+	spread := h.Settings().SpreadLoad
+
+	// --- 软粘性：仅在未开启分散负载时，绑定账号健康且不拥堵则沿用，否则溢出改派 ---
+	if !spread && bound != nil && h.PenaltyRemaining(bound.ID) <= 0 {
 		wait := h.Pacer(bound, poolClass).ProjectedWait()
 		alt := bestOf(h, poolCandidates, poolClass, bound.ID)
 		if wait <= spillPenalty || alt == nil {
@@ -1006,11 +1041,11 @@ func (h *Hub) Pick(sessionKey, poolClass, pinned, requiredModel string, exclude 
 		return PickResult{Account: alt, Penalty: h.PenaltyRemaining(alt.ID), Spilled: true, Bound: bound}, nil
 	}
 
-	// 按区域优先级选择：先试首选区域，再 fallback
-	chosen := h.pickWithPriority(poolClass, exclude, requiredModel)
+	// 按（分散/区域）优先级选择：先试首选区域，再 fallback
+	chosen := h.pickWithPriorityMode(poolClass, exclude, requiredModel, spread)
 	if chosen == nil {
 		// 兜底：忽略 exclude 再查一轮（全员冷却时等最早解冻）
-		chosen = h.pickWithPriority(poolClass, nil, requiredModel)
+		chosen = h.pickWithPriorityMode(poolClass, nil, requiredModel, spread)
 		if chosen == nil {
 			all := h.Candidates(poolClass, nil, requiredModel)
 			if len(all) == 0 {
