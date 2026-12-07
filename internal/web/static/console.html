@@ -150,7 +150,15 @@ input::placeholder,textarea::placeholder{color:var(--faint);opacity:1}
 .chip.live i{width:5px;height:5px;border-radius:50%;background:var(--green);display:inline-block;margin-right:2px}
 .chip.live.idle i{background:var(--faint)}
 .chain-wrap{position:relative;padding:6px 10px 0}
-.chain-canvas{width:100%;height:176px;display:block}
+.chain-canvas{width:100%;height:176px;display:block;cursor:crosshair}
+.chain-tip{position:absolute;pointer-events:none;z-index:5;display:none;max-width:260px;
+  padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--panel);
+  box-shadow:var(--shadow);font-size:11px;line-height:1.55;color:var(--ink)}
+.chain-tip b{font-weight:600}
+.chain-tip .r{display:flex;justify-content:space-between;gap:14px;color:var(--muted)}
+.chain-tip .r b{color:var(--ink);font-variant-numeric:tabular-nums}
+.chain-toggle{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--muted);cursor:pointer;white-space:nowrap}
+.chain-toggle input{accent-color:#2563EB;cursor:pointer}
 .chain-foot{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:6px 14px 9px;font-size:11px;color:var(--muted)}
 .chain-foot .k{display:inline-flex;align-items:center;gap:5px}
 .chain-foot .k i{width:8px;height:8px;border-radius:2px;display:inline-block}
@@ -1274,14 +1282,29 @@ function bindSettingsEvents(){
   document.getElementById("btnExportCapture").onclick = () => {
     window.open("/api/export/capture-analysis", "_blank");
   };
+  // 收集「情景区」里用户手动勾选的单项开关——它们必须在 scenario 之后一起提交，
+  // 否则后端 ApplyScenario 会用情景预设把它们覆盖掉，勾选看着没生效、刷新后跳回。
+  const scenarioToggles = ()=>{
+    const ck=id=>{ const el=document.getElementById(id); return el? !!el.checked : undefined; };
+    const p={};
+    const two=ck("s_two_level"), spread=ck("s_spread_load"), auto=ck("s_auto_scenario");
+    if(two!==undefined)    p.text_two_level_queue=two;
+    if(spread!==undefined) p.spread_load=spread;
+    if(auto!==undefined)   p.auto_scenario=auto;
+    // 429 预算是手动输入项，同样要带上，避免被情景预设覆盖成默认值
+    const retry=document.getElementById("s_rl_retry_max"), budget=document.getElementById("s_rl_wait_budget_s");
+    if(retry)  p.rate_limit_retry_max=Number(retry.value)||0;
+    if(budget) p.rate_limit_wait_budget_ms=Math.round((Number(budget.value)||0)*1000);
+    return p;
+  };
   const applySc = document.getElementById("btnApplyScenario");
   if(applySc) applySc.onclick = async ()=>{
     const name = document.getElementById("s_scenario").value;
     if(!name){ toast("请选择一个情景","warn"); return; }
     try{
-      // 只发 scenario（后端 ApplyScenario 覆写整套旋钮），保留账号级 RPM 覆盖。
-      await api("/api/settings",{method:"POST",body:JSON.stringify({scenario:name})});
-      toast(`已应用「${name}」情景并即时生效`,"good");
+      // scenario 打底 + 手动勾选的单项一起提交；后端先套情景再用单项覆盖，勾选得以保留。
+      await api("/api/settings",{method:"POST",body:JSON.stringify({scenario:name, ...scenarioToggles()})});
+      toast(`已应用「${name}」情景，手动选项已保留`,"good");
       await refresh();
     }catch(e){ toast(e.message,"bad"); }
   };
@@ -1291,8 +1314,8 @@ function bindSettingsEvents(){
     applyRec.onclick = async ()=>{
       if(!rec || !rec.name){ toast("暂无推荐（负载数据积累中）","warn"); return; }
       try{
-        // 推荐情景：一键应用该情景（含其 429 自动重试预算），并保留自动检测开关
-        await api("/api/settings",{method:"POST",body:JSON.stringify({scenario:rec.name, auto_scenario:true})});
+        // 推荐情景同理：带上手动勾选，并强制开启自动检测。
+        await api("/api/settings",{method:"POST",body:JSON.stringify({scenario:rec.name, ...scenarioToggles(), auto_scenario:true})});
         toast(`已按推荐应用「${rec.name}」情景并开启自动检测`,"good");
         await refresh();
       }catch(e){ toast(e.message,"bad"); }
@@ -1311,8 +1334,7 @@ function bindSettingsEvents(){
 
 /* ---------------- 实时动态图表（运行实况 · 总览第二屏） ---------------- */
 const LIVE = { timer:null, win:"60s", hist:null, meta:[], inflight:null,
-               activeOnly:false,
-                barCur:null, barMoving:false, barDirty:true, barRaf:null };
+               barCur:null, barMoving:false, barDirty:true, barRaf:null };
 function liveWantPoints(){ return LIVE.win==="30s"?30:(LIVE.win==="5m"?300:(LIVE.win==="1h"?360:60)); }
 function liveUseCoarse(){ return LIVE.win==="1h"; }
 
@@ -1322,26 +1344,26 @@ function liveSection(){
   <div class="chain-card">
     <div class="chain-head">
       <h2>请求链路</h2>
-      <span class="sub">在途下游密钥 → 网关（FIFO 节拍）→ 全量账号池 · 调用时实时亮起</span>
+      <span class="sub">密钥 → 网关 → 账号 · 虚线上的小点=真实请求在流动 · 悬停看详情</span>
       <div class="chain-chips">
         <span class="chip live idle" id="chLive"><i></i><span id="chLiveTxt">无在途调用</span></span>
         <span class="chip">到达 <b id="chArrive">0</b>/s</span>
         <span class="chip" id="chKeysChip">在途密钥 <b id="chKeys">0</b></span>
         <span class="chip" id="chQueueChip">排队 <b id="chQueue">0</b></span>
         <span class="chip" id="ch429Chip">429 <b id="ch429">0</b>/min</span>
-        <label class="chain-toggle" title="只显示在途 / 冷却停用的账号，隐藏空闲">
-          <input type="checkbox" id="chActiveOnly">只看活跃
+        <label class="chain-toggle" title="粒子密度=真实请求速率，颜色=成功/错误，速度=响应耗时">
+          <input type="checkbox" id="chFlowAnim" checked>流量动画
         </label>
         ${["30s","60s","5m","1h"].map(x=>`<button class="win-pill ${LIVE.win===x?"on":""}" data-win="${x}">${x}</button>`).join("")}
       </div>
     </div>
-    <div class="chain-wrap"><canvas class="chain-canvas" id="cvChain"></canvas></div>
+    <div class="chain-wrap"><canvas class="chain-canvas" id="cvChain"></canvas><div class="chain-tip" id="chainTip"></div></div>
     <div class="chain-foot">
-      <span class="k"><i style="background:#2563EB"></i>在途请求（密钥 → 网关 → 该账号）</span>
-      <span class="k"><i style="background:#15803D"></i>响应回流</span>
-      <span class="k"><i style="background:#B91C1C"></i>429（网关内消化）</span>
-      <span class="k"><i style="background:#A8A29E"></i>账号池（全量 · 在途高亮）</span>
-      <span class="note" id="chainNote">左侧只显示「此刻正在请求」的密钥 · 右侧是全部账号 · 无调用时链路收起</span>
+      <span class="k"><i style="background:#4B5563;border-radius:50%"></i>正常请求</span>
+      <span class="k"><i style="background:#B45309;border-radius:50%"></i>429</span>
+      <span class="k"><i style="background:#B91C1C;transform:rotate(45deg);border-radius:1px"></i>错误</span>
+      <span class="k"><i style="background:#A8A29E"></i>空闲账号</span>
+      <span class="note" id="chainNote">点越多请求越密 · 默认只看热门账号，点底部展开全部 · 数据来自真实请求</span>
     </div>
   </div>
   <div class="chart-row">
@@ -1367,11 +1389,16 @@ function liveSection(){
 }
 
 /* ---------------- 请求链路：真实数据驱动的拓扑动画 ---------------- */
-const CHAIN = { raf:null, last:0, dots:[], spawnAcc:0, flash429:0,
-                data:{arrive:0,done:0,queue:0,inflight:0,r429:0,
-                       active:false, keys:[], accs:[]},
-                geom:null, idleDrawn:false, cvEl:null,
-                reduced:(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) };
+const CHAIN = {
+  raf:null, last:0, cvEl:null, geom:null,
+  // 真实事件（后端 /api/events 增量）：保留最近 60s，聚合出「哪把密钥打到哪个账号」的真实流量
+  events:[], eventSeq:0, eventInit:false, dots:[], spawnAcc:0, lastEventTs:0,
+  flowAnim:true,           // 流量动画默认开：小圆点沿虚线流动，密度/速度均由真实事件驱动
+  showAllAccounts:false,   // 账号默认只看热门，点「展开全部」切换
+  hover:null,              // 悬停命中的节点/边（用于 tooltip）
+  data:{arrive:0,done:0,queue:0,inflight:0,r429:0, active:false, keys:[], accs:[], edges:[]},
+  reduced:(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+};
 
 // 每把在途下游密钥一种专属色（按名称哈希稳定取色，同名密钥每次同色），
 // 粒子与入线随密钥变色，多密钥并发时一眼分清谁在跑。
@@ -1443,57 +1470,70 @@ function chainAt(pts,L,p){
 // 拓扑几何：多个下游密钥 → 网关 → N 个账号节点 → 上游
 // 拓扑：左=在途下游密钥列，中=网关，右=全量账号池（多列网格铺满）
 // 没有调用时密钥列与粒子隐藏，整卡收起为「链路待命」
+// ===== 分层拓扑：密钥(左) → 网关(中) → 账号(右)，Kiali 式数据编码 =====
+// 边宽 = 真实请求量；颜色 = 健康（正常蓝 / 429橙 / 错误红）；节点内数字 = 实时值。
+// 流量动画默认开：小圆点沿虚线流动，密度/速度全部由真实事件驱动，无合成装饰。
 function chainGeom(w,h){
-  const active = !!CHAIN.data.active;
-  const keys = CHAIN.data.keys || [];
-  const accs = CHAIN.data.accs || [];
-  const narrow = w < 620;
+  const D=CHAIN.data;
+  const keys=D.keys||[], accs=D.accs||[], edges=D.edges||[];
+  const narrow=w<620;
+  const midY=h*0.5;
 
-  // 布局：密钥（左）· 网关（中）· 账号池（右）保持同一水平带。
-  // 粒子走网关盒「正下方」的浅通道（一个小 U），不穿盒面，也不下探到画布底。
-  const midY = h*0.47;
+  // 左列密钥节点
+  const nK=keys.length;
+  const kx=narrow?34:52, kw=narrow?86:120, kh=narrow?20:24;
+  const kstep=nK>1? Math.min(narrow?24:32,(h-46)/Math.max(1,nK-1)):0;
+  const keyNodes=keys.map((k,i)=>({
+    x:kx+kw/2, y:midY+(i-(nK-1)/2)*kstep, w:kw, h:kh,
+    color:keyColor(k.name), key:k, kind:"key"
+  }));
 
-  // 左列：在途下游密钥
-  const nCli = active ? keys.length : 0;
-  const cliX = narrow?32:50;
-  const cliW = Math.min(narrow?84:130, w*0.22), cliH = narrow?19:24;
-  const cstep = nCli>1 ? Math.min(narrow?22:30, (h-40)/Math.max(1,nCli-1)) : 0;
-  const cliNodes = [];
-  for(let i=0;i<nCli;i++){
-    cliNodes.push({ x:cliX+cliW/2, y:midY + (i-(nCli-1)/2)*cstep, w:cliW, h:cliH, key:keys[i], color:keyColor(keys[i].name) });
-  }
+  // 中：网关节点
+  const gw={x:Math.round(w*(narrow?0.5:0.44)), y:midY, r:narrow?26:32, kind:"gw"};
 
-  // 中：网关
-  const gw = {x:Math.round(w*(narrow?0.50:0.46)), y:midY, w:narrow?86:124, h:narrow?54:66};
-
-  // 右：全量账号网格，铺满网关右侧到画布右缘（节点纵向收敛在内容区内）
-  const rightAreaX0 = gw.x + gw.w/2 + 26;
-  const rightAreaX1 = w - 8;
-  const rightW = Math.max(40, rightAreaX1 - rightAreaX0);
-  const N = accs.length;
-  const cols = N<=4 ? 1 : (N<=10 ? 2 : (N<=24 ? 3 : 4));
-  const perCol = Math.ceil(Math.max(1,N)/cols);
-  const gapX = 10, gapY = narrow?18:20;
-  const cellW = Math.min(150, (rightW - (cols-1)*gapX)/cols);
-  const x0 = rightAreaX0 + (rightW - (cols*cellW+(cols-1)*gapX))/2;
-  const nodes = [];
+  // 右列账号节点（多列网格）
+  const N=accs.length;
+  const cols=N<=6?1:(N<=12?2:(N<=24?3:4));
+  const perCol=Math.ceil(Math.max(1,N)/cols);
+  const rightX0=gw.x+gw.r+26, rightX1=w-10;
+  const rightW=Math.max(40,rightX1-rightX0);
+  const gapX=narrow?8:12, gapY=narrow?21:26;
+  const cellW=Math.min(150,(rightW-(cols-1)*gapX)/cols);
+  const x0=rightX0+(rightW-(cols*cellW+(cols-1)*gapX))/2;
+  const accNodes=[];
   for(let i=0;i<N;i++){
-    const ci = Math.floor(i/perCol);
-    const ri = i%perCol;
-    const colRows = Math.min(perCol, N-ci*perCol);
-    const colX = x0 + ci*(cellW+gapX);
-    const dotX = colX + 14;                       // 色点靠左，名字往右
-    const y = midY + (ri-(colRows-1)/2)*gapY;
-    nodes.push({ x:dotX, y, r:6, acc:accs[i], cell:{x0:colX, w:cellW} });
+    const ci=Math.floor(i/perCol), ri=i%perCol;
+    const colRows=Math.min(perCol,N-ci*perCol);
+    const colX=x0+ci*(cellW+gapX);
+    const dx=colX+12, dy=midY+(ri-(colRows-1)/2)*gapY;
+    accNodes.push({x:dx,y:dy,r:6,acc:accs[i],cell:{x0:colX,w:cellW},kind:"acc"});
   }
-
-  // —— 网关正下方浅通道：粒子经此穿过网关盒下沿（只覆盖网关宽度，不占画布底）——
-  const laneY = gw.y + gw.h/2 + 13;
-  const inX = gw.x - gw.w/2, outX = gw.x + gw.w/2;
-  return { w, h, cliNodes, gw, nodes, laneY, inX, outX, narrow, active, cols };
+  const byId={}; accNodes.forEach(nd=>{byId[nd.acc.id]=nd;});
+  const keyByName={}; keyNodes.forEach(nd=>{keyByName[nd.key.name]=nd;});
+  // 每条真实边：key 节点 → 网关 → account 节点。
+  // 一条平滑弧线穿过网关节点中心（网关画在边上层、半透明），不再绕到盒子下方。
+  const edgeGeom=edges.map(e=>{
+    const A=byId[e.account_id];
+    if(!A) return null;
+    const K=keyByName[e.key];
+    const kx0=K? K.x+K.w/2 : gw.x-70, ky=K? K.y : gw.y;
+    // 二次贝塞尔：控制点抬到网关上方，让入线自然汇入网关、出线自然散向账号
+    const ctrl=[gw.x, gw.y - Math.max(10, (gw.y-ky)*0.35)];
+    const pts=chainCurve([kx0,ky], [A.x,A.y], ctrl, ctrl, 18);
+    return {...e, pts, len:chainLen(pts), keyColor:keyColor(e.key), accNode:A, keyNode:K};
+  }).filter(Boolean);
+  return {w,h,narrow,midY,keyNodes,gw,accNodes,byId,edgeGeom};
 }
 
-function chainNodeBox(ctx,c,x,y,w,h,r){
+function chainColors(){
+  const cs=getComputedStyle(document.documentElement);
+  const v=n=>(cs.getPropertyValue(n)||"").trim()||"#888";
+  return {line:v("--line"),line2:v("--line-2"),ink:v("--ink"),muted:v("--muted"),
+          faint:v("--faint"),panel:v("--panel"),panel2:v("--panel-2"),
+          blue:"#2563EB",green:"#15803D",red:"#B91C1C",amber:"#B45309",gray:"#A8A29E"};
+}
+
+function roundRect(ctx,x,y,w,h,r){
   ctx.beginPath();
   ctx.moveTo(x-w/2+r,y-h/2);
   ctx.arcTo(x+w/2,y-h/2,x+w/2,y+h/2,r);
@@ -1501,189 +1541,151 @@ function chainNodeBox(ctx,c,x,y,w,h,r){
   ctx.arcTo(x-w/2,y+h/2,x-w/2,y-h/2,r);
   ctx.arcTo(x-w/2,y-h/2,x+w/2,y-h/2,r);
   ctx.closePath();
-  ctx.fillStyle=c.panel; ctx.fill();
-  ctx.strokeStyle=c.line2; ctx.lineWidth=1; ctx.stroke();
+}
+
+// 命中测试（供 tooltip）：返回 {type, data} 或 null
+function chainHit(mx,my){
+  const G=CHAIN.geom; if(!G) return null;
+  for(const nd of G.accNodes){ if(Math.hypot(mx-nd.x,my-nd.y)<nd.r+6) return {type:"acc",node:nd}; }
+  for(const nd of G.keyNodes){ if(mx>nd.x-nd.w/2&&mx<nd.x+nd.w/2&&Math.abs(my-nd.y)<nd.h/2+4) return {type:"key",node:nd}; }
+  if(Math.hypot(mx-G.gw.x,my-G.gw.y)<G.gw.r+4) return {type:"gw"};
+  for(const e of G.edgeGeom){
+    const p=chainAt(e.pts,e.len,0.82);
+    if(Math.hypot(mx-p[0],my-p[1])<8) return {type:"edge",edge:e};
+  }
+  return null;
 }
 
 function chainDraw(dt){
-  const cv=document.getElementById("cvChain");
-  if(!cv) return false;
+  const cv=document.getElementById("cvChain"); if(!cv) return;
   CHAIN.cvEl=cv;
-  // 高度随账号数自适应：每行 18px，至少 176，最多 300（太多就 4 列收敛）
+  // 高度随显示账号数自适应（行距 26，至少 148，最多 320）
   const N=(CHAIN.data.accs||[]).length;
-  const rows = N<=4?N:(N<=10?Math.ceil(N/2):(N<=24?Math.ceil(N/3):Math.ceil(N/4)));
-  const targetH = Math.max(176, Math.min(300, 64 + rows*20));
-  cv.style.height = targetH+"px";
-  const {ctx,w,h}=setupCanvas(cv);
+  const rows=N<=6?N:(N<=12?Math.ceil(N/2):(N<=24?Math.ceil(N/3):Math.ceil(N/4)));
+  cv.style.height=Math.max(148,Math.min(320,52+rows*26))+"px";
   const c=chainColors();
+  const {ctx,w,h}=setupCanvas(cv);
   const G=chainGeom(w,h); CHAIN.geom=G;
   const D=CHAIN.data;
-  const active = G.active;
+  const active=D.active;
 
-  // —— 静态连线：密钥 → 网关（密钥专属色）→ 网关下方浅通道 → 账号 ——
-  // 密钥到网关左缘的入线 + 下沉到下方通道（每把密钥专属色，一眼分清流量来源）
-  G.cliNodes.forEach(nd=>{
-    ctx.beginPath(); ctx.moveTo(nd.x+nd.w/2, nd.y); ctx.lineTo(G.inX, nd.y);
-    ctx.lineTo(G.inX, G.laneY);
-    ctx.strokeStyle=nd.color; ctx.globalAlpha=.5; ctx.lineWidth=1.4; ctx.stroke(); ctx.globalAlpha=1;
-  });
-  // 网关正下方的浅通道横杆 + 出口上升：只覆盖网关宽度，粒子从这里穿过网关盒下沿
-  ctx.beginPath(); ctx.moveTo(G.inX, G.laneY); ctx.lineTo(G.outX, G.laneY); ctx.lineTo(G.outX, G.gw.y);
-  ctx.strokeStyle="rgba(0,0,0,.12)"; ctx.lineWidth=1.4; ctx.stroke();
-  // 网关右缘到每个账号的出线（在途高亮，其余淡灰）
-  G.nodes.forEach(nd=>{
-    const hot=nd.acc.inflight>0;
-    ctx.beginPath(); ctx.moveTo(G.outX, G.gw.y); ctx.lineTo(nd.x, nd.y);
-    ctx.strokeStyle = hot? "rgba(37,99,235,.55)" : "rgba(0,0,0,.08)";
-    ctx.lineWidth = hot? 1.6 : 1; ctx.stroke();
+  // —— 真实边：magpie 式细虚线，中性色；请求量由流动的粒子数表达，错误由粒子形状表达 ——
+  // 不再把整条边染红/染橙（高密度图里大面积红很扎眼），健康信息收敛到节点外环与 tooltip。
+  G.edgeGeom.forEach(e=>{
+    ctx.beginPath();
+    e.pts.forEach((p,i)=> i? ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));
+    ctx.setLineDash([3,4]);
+    ctx.strokeStyle=c.line2; ctx.globalAlpha=0.9; ctx.lineWidth=1.1; ctx.lineJoin="round"; ctx.stroke();
+    ctx.setLineDash([]); ctx.globalAlpha=1;
   });
 
-  // —— 左列：在途下游密钥（全名，不截断）——
-  G.cliNodes.forEach(nd=>{
-    chainNodeBox(ctx,c,nd.x,nd.y,nd.w,nd.h,6);
-    ctx.textAlign="left"; ctx.textBaseline="middle";
-    ctx.fillStyle=c.ink; ctx.font=(G.narrow?"500 9px ":"500 10px ")+FONT;
-    const nm=(nd.key.name||"—");
-    ctx.fillText(nm, nd.x-nd.w/2+8, nd.y);
-    if(!G.narrow && nd.key.count>1){
-      ctx.textAlign="right"; ctx.fillStyle=c.muted; ctx.font="9px "+FONT;
-      ctx.fillText("×"+nd.key.count, nd.x+nd.w/2-6, nd.y);
-    }
-  });
-  if(active){
-    ctx.textAlign="left"; ctx.fillStyle=c.faint; ctx.font="9px "+FONT; ctx.textBaseline="alphabetic";
-    ctx.fillText("在途密钥", G.cliNodes[0].x-G.cliNodes[0].w/2, G.cliNodes[0].y-G.cliNodes[0].h/2-6);
-  }
-
-  // —— 中：网关（含队列槽）——
-  chainNodeBox(ctx,c,G.gw.x,G.gw.y,G.gw.w,G.gw.h,9);
+  // —— 网关节点（圆，显示队列/在途）——
+  // 半透明填充：让穿过网关的边透出，形成「流量经过网关」的观感，而非把线截断。
+  ctx.beginPath(); ctx.arc(G.gw.x,G.gw.y,G.gw.r,0,Math.PI*2);
+  ctx.fillStyle=c.panel2||c.panel; ctx.globalAlpha=0.82; ctx.fill(); ctx.globalAlpha=1;
+  ctx.strokeStyle=D.queue>0? c.amber : (D.inflight>0? c.blue : c.line2);
+  ctx.lineWidth=D.inflight>0?2:1.2; ctx.stroke();
   ctx.textAlign="center"; ctx.textBaseline="middle";
-  ctx.fillStyle=c.muted; ctx.font=(G.narrow?"500 9px ":"500 10px ")+FONT;
-  ctx.fillText(G.narrow?"网关":"网关 · FIFO", G.gw.x, G.gw.y-22);
-  const slots=Math.min(10, D.queue);
-  const sw=6, gap=3, total=10*sw+9*gap;
-  const sx=G.gw.x-total/2;
-  for(let i=0;i<10;i++){
-    ctx.fillStyle = i<slots ? c.amber : "rgba(0,0,0,.08)";
-    ctx.fillRect(sx+i*(sw+gap), G.gw.y-7, sw, 9);
-  }
-  ctx.fillStyle=D.queue>0? c.ink : c.muted; ctx.font="600 9px "+FONT;
-  ctx.fillText("排队 "+D.queue+" · 在途 "+D.inflight, G.gw.x, G.gw.y+15);
+  ctx.fillStyle=c.ink; ctx.font="600 12px "+FONT;
+  ctx.fillText(String(D.inflight||0), G.gw.x, G.gw.y-4);
+  ctx.fillStyle=c.muted; ctx.font="9px "+FONT;
+  ctx.fillText("在途", G.gw.x, G.gw.y+9);
 
-  // —— 右：全量账号（一行式：色点 + 名字 + 状态，不叠白盒）——
-  G.nodes.forEach(nd=>{
-    const a=nd.acc, hot=a.inflight>0, dead=a.dead;
-    const tx=nd.cell.x0+14;                       // 圆点 x
-    const nameX=tx+nd.r+6;                          // 名字起点
-    // 在途：外发光
-    if(hot){
-      ctx.beginPath(); ctx.arc(tx,nd.y,nd.r+5,0,Math.PI*2);
-      ctx.fillStyle="rgba(37,99,235,.16)"; ctx.fill();
-    }
-    // 色点：在途实心醒目、冷却/停用灰、空闲淡退（保留专属色作稳定识别码，但降透明度让焦点落在在途号上）
-    ctx.beginPath(); ctx.arc(tx,nd.y,nd.r,0,Math.PI*2);
-    ctx.fillStyle = dead? "#D6D3D1" : (a.color||c.blue);
-    ctx.globalAlpha = dead? .55 : (hot? .95 : .42); ctx.fill(); ctx.globalAlpha=1;
-    ctx.strokeStyle = hot? c.blue : "rgba(0,0,0,.08)"; ctx.lineWidth= hot?2:1; ctx.stroke();
-    // 名字（全名，不截断；空闲时淡灰退后，在途时墨色跳出来）
+  // —— 密钥节点（圆角盒，名字 + 真实请求数）——
+  G.keyNodes.forEach(nd=>{
+    roundRect(ctx,nd.x,nd.y,nd.w,nd.h,6);
+    ctx.fillStyle=c.panel; ctx.fill();
+    ctx.strokeStyle=nd.color; ctx.globalAlpha=.55; ctx.lineWidth=1.3; ctx.stroke(); ctx.globalAlpha=1;
     ctx.textAlign="left"; ctx.textBaseline="middle";
-    ctx.fillStyle = dead? c.faint : (hot? c.ink : "rgba(0,0,0,.42)");
-    ctx.font=(G.narrow?"500 9px ":"500 10px ")+FONT;
-    ctx.fillText((a.name||"—"), nameX, nd.y-(G.narrow?0:4));
-    // 第二行：背后上游（实时）+ 状态。空闲号也显示上游（「去哪」始终可见），状态字样只给在途/冷却写
-    if(!G.narrow){
-      ctx.font="9px "+FONT; ctx.textBaseline="middle";
-      const up=a.upstream||"";
-      const upPart = up? up+" 上游" : "";
-      const stPart = hot? " · "+a.inflight+" 在途" : (dead? " · 冷却/停用" : "");
-      const line = (upPart+stPart).replace(/^ · /," ");
-      if(upPart||stPart){
-        ctx.fillStyle = hot? c.blue : (dead? c.faint : "rgba(0,0,0,.34)");
-        ctx.fillText(line, nameX, nd.y+6);
-      }
+    ctx.fillStyle=c.ink; ctx.font="500 10px "+FONT;
+    ctx.fillText(nd.key.name||"—", nd.x-nd.w/2+8, nd.y);
+    if(nd.key.count>1){
+      ctx.textAlign="right"; ctx.fillStyle=c.muted; ctx.font="9px "+FONT;
+      ctx.fillText("×"+nd.key.count, nd.x+nd.w/2-7, nd.y);
     }
   });
 
-  // —— 无调用：收起为一条待命提示 ——
-  if(!active){
-    ctx.textAlign="center"; ctx.fillStyle=c.faint; ctx.font="11px "+FONT;
-    ctx.fillText("当前无在途调用 · 客户端请求进来时这里会实时亮起", w/2, h-10);
-    CHAIN.dots.length=0; CHAIN.idleDrawn=true;
-    return true;
-  }
-  CHAIN.idleDrawn=false;
+  // —— 账号节点（圆：内数字=在途数，外环=健康比例，颜色=上游）——
+  G.accNodes.forEach(nd=>{
+    const a=nd.acc, hot=(a.inflight||0)>0, dead=a.dead, err=a.err||0, q=a.q429||0;
+    const ring=err>0? c.red : (q>0? c.amber : (dead? c.gray : c.green));
+    // 外环（健康）
+    ctx.beginPath(); ctx.arc(nd.x,nd.y,nd.r+2,0,Math.PI*2);
+    ctx.strokeStyle=ring; ctx.globalAlpha=hot?0.9:0.3; ctx.lineWidth=2; ctx.stroke(); ctx.globalAlpha=1;
+    // 内点
+    ctx.beginPath(); ctx.arc(nd.x,nd.y,nd.r,0,Math.PI*2);
+    ctx.fillStyle=dead? c.gray : (a.color||c.blue); ctx.globalAlpha=dead?0.5:(hot?1:0.4);
+    ctx.fill(); ctx.globalAlpha=1;
+    // 名字 + 上游 + 在途
+    ctx.textAlign="left"; ctx.textBaseline="middle";
+    ctx.fillStyle=hot? c.ink : c.muted; ctx.font="500 11px "+FONT;
+    ctx.fillText(a.name||"—", nd.x+nd.r+5, nd.y-5);
+    ctx.fillStyle=c.faint; ctx.font="9px "+FONT;
+    const sub=(a.upstream? a.upstream+" 上游":"")+(hot? " · "+a.inflight+" 在途":"")+(dead?" · 停用":"");
+    if(sub) ctx.fillText(sub, nd.x+nd.r+5, nd.y+7);
+  });
 
-  // —— 粒子推进：密钥 → 网关左缘下沉 → 网关下方浅通道 → 上升 → 账号 ——
-  const moving=!CHAIN.reduced;
-  if(moving && dt>0){
-    CHAIN.spawnAcc += Math.min(16, Math.max(8, D.arrive, D.inflight*1.6)) * dt;
-    const pick=(arr)=>arr.length? arr[Math.floor(Math.random()*arr.length)] : null;
-    const kd = G.cliNodes.length? G.cliNodes : [{x:G.gw.x-60, y:G.gw.y, w:0, color:c.blue}];
-    const ad = G.nodes.length? G.nodes : [];
-    while(CHAIN.spawnAcc>=1 && CHAIN.dots.length<80){
+  // —— 展开全部 / 折叠提示（账号被折叠时）——
+  const hidden=(D.accsTotal||0)-G.accNodes.length;
+  if(hidden>0){
+    ctx.textAlign="left"; ctx.textBaseline="middle";
+    ctx.fillStyle=c.blue; ctx.font="10px "+FONT;
+    ctx.fillText("+ "+hidden+" 个账号 · 点展开全部", G.accNodes.length? G.accNodes[G.accNodes.length-1].cell.x0 : w-120, h-8);
+  }
+
+  // —— 无在途且无流量：待命提示 ——
+  if(!active){
+    ctx.textAlign="center"; ctx.fillStyle=c.faint; ctx.font="10px "+FONT;
+    ctx.fillText("当前无在途调用 · 有真实请求时这里显示各密钥→账号的实际流量", w/2, h-8);
+  }
+
+  // —— 流量动画：magpie 式小圆点沿虚线缓缓流动，低调不抢眼 ——
+  // 每个粒子对应一条真实请求事件；密度随该边真实请求量，速度随真实等待时间。
+  // 正常=实心灰蓝小点；错误=淡红小菱形（不用大红点、不把整条线染红）。
+  if(CHAIN.flowAnim && active && !CHAIN.reduced && dt>0){
+    const rate=Math.min(8,Math.max(2, D.arrive*0.5, G.edgeGeom.length*0.8));
+    CHAIN.spawnAcc=(CHAIN.spawnAcc||0)+rate*dt;
+    while(CHAIN.spawnAcc>=1 && CHAIN.dots.length<26){
       CHAIN.spawnAcc-=1;
-      const K = pick(kd);
-      const hotAccs = ad.filter(nd=>nd.acc.inflight>0);
-      const A = pick(hotAccs.length? hotAccs : ad);
-      if(!A) break;
-      // 路径：密钥右缘 → (网关左缘,密钥y) → 下沉通道 → 横穿网关下沿 → 上升 → 账号圆点
-      const kx = K.x+(K.w||0)/2;
-      const pts=[
-        [kx, K.y],
-        [G.inX, K.y],
-        [G.inX, G.laneY],
-        [G.outX, G.laneY],
-        [G.outX, G.gw.y],
-        [A.x, A.y]
-      ];
-      const len = chainLen(pts);
-      const dur = 1.6 + Math.random()*0.5;
-      CHAIN.dots.push({ path:pts, len, p:0, v:1/dur, kind:"req",
-        color: K.color,
-        stall: D.queue>0? Math.min(0.9, 0.05+D.queue*0.05):0 });
+      // 按真实请求量加权选边：流量大的边粒子多
+      const weights=G.edgeGeom.map(e=>1+(e.count||0));
+      let total=weights.reduce((a,b)=>a+b,0), r=Math.random()*total, idx=0;
+      for(;idx<weights.length && (r-=weights[idx])>0;idx++){}
+      const e=G.edgeGeom[Math.min(idx,G.edgeGeom.length-1)];
+      if(!e) break;
+      const wait=Math.min(3000,e.waitMS||0);
+      const dur=Math.max(1.6, 4.2-wait/1200);   // 慢速流动，magpie 般从容
+      CHAIN.dots.push({pts:e.pts,len:e.len,p:0,v:1/dur,
+        kind: e.err>0?"err":(e.q429>0?"q429":"ok")});
     }
-    CHAIN.flash429 = Math.max(CHAIN.flash429 - dt*0.9, 0);
-    for(const d of CHAIN.dots){
-      if(d.hold>0){ d.hold-=dt; continue; }
-      d.p += d.v*dt;
-      if(d.kind==="req" && d.stall>0 && d.p>0.5){ d.hold=d.stall; d.stall=0; }
-      if(d.p>=1){ d.kind="res"; d.p=1; d.v=-Math.abs(d.v); d.hold=0.1;
-        if(Math.random()<Math.min(0.5, D.r429/60*3)){ d.kind="429"; CHAIN.flash429=1; } }
-      if(d.p<=0.0005) d.dead=true;
-    }
-    CHAIN.dots = CHAIN.dots.filter(d=>!d.dead && d.p<=1.0001);
-  }
+    for(const d of CHAIN.dots){ d.p+=d.v*dt; if(d.p>=1) d.dead=true; }
+    CHAIN.dots=CHAIN.dots.filter(d=>!d.dead);
+  } else if(!CHAIN.flowAnim){ CHAIN.dots.length=0; }
   for(const d of CHAIN.dots){
-    const pos  = chainAt(d.path, d.len, Math.max(0,Math.min(1,d.p)));
-    const prev = chainAt(d.path, d.len, Math.max(0,Math.min(1,d.p-Math.sign(d.v)*0.06)));
-    // 请求沿密钥色（每把密钥不同色）；回流绿；429 红。让「哪把密钥的流量」一眼可分。
-    const col = d.kind==="429"? c.red : (d.kind==="res"? "#15803D" : d.color);
-    ctx.beginPath(); ctx.moveTo(prev[0],prev[1]); ctx.lineTo(pos[0],pos[1]);
-    ctx.strokeStyle=col; ctx.globalAlpha=0.5; ctx.lineWidth=2.8; ctx.stroke(); ctx.globalAlpha=1;
-    ctx.beginPath(); ctx.arc(pos[0],pos[1], d.kind==="429"?3.4:2.7, 0, Math.PI*2);
-    ctx.fillStyle=col; ctx.fill();
+    const p=chainAt(d.pts,d.len,Math.max(0,Math.min(1,d.p)));
+    if(d.kind==="err"){
+      // 淡红小菱形（错误用形状区分，不只靠颜色）
+      ctx.save(); ctx.translate(p[0],p[1]); ctx.rotate(Math.PI/4);
+      ctx.fillStyle=c.red; ctx.globalAlpha=.55; ctx.fillRect(-2,-2,4,4);
+      ctx.restore(); ctx.globalAlpha=1;
+    } else {
+      // 灰蓝小圆点，正常/429 仅深浅不同
+      ctx.beginPath(); ctx.arc(p[0],p[1],d.kind==="q429"?2.4:2,0,Math.PI*2);
+      ctx.fillStyle=d.kind==="q429"? c.amber : "#4B5563";
+      ctx.globalAlpha=d.kind==="q429"? .7:.85; ctx.fill(); ctx.globalAlpha=1;
+    }
   }
-  return true;
 }
 
 function chainLoop(ts){
   const cv=document.getElementById("cvChain");
   if(!cv){ CHAIN.raf=null; CHAIN.cvEl=null; return; }
-  const dt = CHAIN.last? Math.min(0.08,(ts-CHAIN.last)/1000) : 0;
-  CHAIN.last = ts;
-  const D=CHAIN.data;
-  const busy = D.arrive>0.02 || D.queue>0 || D.inflight>0 || D.r429>0;
-  // 视图重渲染会换掉 canvas 元素，必须重画一次（否则空图定格）
-  if(cv!==CHAIN.cvEl || busy || !CHAIN.idleDrawn) chainDraw(dt);
-  CHAIN.raf = requestAnimationFrame(chainLoop);
+  const dt=CHAIN.last? Math.min(0.08,(ts-CHAIN.last)/1000):0;
+  CHAIN.last=ts;
+  if(CHAIN.flowAnim || !CHAIN.geom) chainDraw(dt);
+  CHAIN.raf=requestAnimationFrame(chainLoop);
 }
-function chainStart(){
-  if(CHAIN.raf) return;
-  if(CHAIN.reduced){ chainDraw(0); return; }
-  CHAIN.last=0;
-  CHAIN.raf = requestAnimationFrame(chainLoop);
-}
-
+function chainStart(){ if(CHAIN.raf) return; CHAIN.raf=requestAnimationFrame(chainLoop); }
 function setupCanvas(cv){
   const dpr = window.devicePixelRatio||1;
   const w = cv.clientWidth||600, h = cv.clientHeight||150;
@@ -1859,26 +1861,47 @@ function drawLive(){
     liveTxt.title = running ? "当前正在请求的下游密钥（实时）" : "此刻没有任何密钥在请求";
   }
 
-  // ② 全量账号池 + 实时在途（哪个密钥在请求就亮哪个；无调用时链路收起）
+  // ② 账号池 + 真实边（全部来自后端真实事件，无虚构）
   const meta=LIVE.meta||[];
+  // 下方三张图用的每账号完成量（保留，供 ③⑤ 使用）
   const cols=liveAccCols(slice);
   const sums=new Array(meta.length).fill(0);
   for(const col of cols){ for(let i=0;i<meta.length;i++){ sums[i]+=(col[i]||0); } }
   const lt=sums.reduce((a,b)=>a+b,0)||0;
   const deadMap=chainDeadMap();
-  const inflMap=LIVE.inflight?.accounts||{};   // 账号 id → 当前在途数
-  const upMap=chainUpstreamMap();              // 账号 id → 背后上游（中/国/AMD/…）
-  // 全量账号（不再截断 / 聚合），在途数来自 /api/inflight 实时值
-  const accs = meta.map((m,i)=>({
-    id:m.id, name:m.name, color:m.color,
-    inflight: inflMap[m.id]||0,
-    dead: !!deadMap[m.id],
-    upstream: upMap[m.id]||""
-  }));
-  const keys=(LIVE.inflight?.keys||[]).map(n=>({ name:n, count:LIVE.inflight?.key_counts?.[n]||1 }));
-  // 「只看活跃」：账号池只留在途或冷却/停用的号，隐藏空闲；默认全量
-  const accsShown = LIVE.activeOnly ? accs.filter(a=>a.inflight>0 || a.dead) : accs;
-  CHAIN.data = Object.assign({}, D, { active: keys.length>0, keys, accs: accsShown });
+  const inflMap=LIVE.inflight?.accounts||{};
+  const upMap=chainUpstreamMap();
+  // 从最近 60s 的真实事件聚合：每个 key→account 的请求数、错误数、429、平均等待
+  const now=Date.now();
+  const edgeMap={}, accStat={};
+  (CHAIN.events||[]).forEach(e=>{
+    if(now-(e.ts||0)>60000) return;
+    const id=e.key+"\u0000"+e.account_id;
+    const b=edgeMap[id]||(edgeMap[id]={key:e.key,account_id:e.account_id,count:0,err:0,q429:0,waitMS:0,n:0});
+    b.count++; b.waitMS+=(e.wait_ms||0); b.n++;
+    if(e.phase==="error") b.err++;
+    const as=accStat[e.account_id]||(accStat[e.account_id]={count:0,err:0});
+    as.count++; if(e.phase==="error") as.err++;
+  });
+  const edges=Object.values(edgeMap).map(b=>({...b,waitMS:b.n?Math.round(b.waitMS/b.n):0}));
+  // 账号：真实在途 + 真实错误/429 + 上游；按真实请求量排序（热门在前）
+  const accs=meta.map(m=>{
+    const st=accStat[m.id]||{count:0,err:0};
+    return {id:m.id,name:m.name,color:m.color,inflight:inflMap[m.id]||0,
+            dead:!!deadMap[m.id],upstream:upMap[m.id]||"",
+            err:st.err, q429:0, reqs:st.count};
+  }).sort((a,b)=> (b.inflight-a.inflight) || (b.reqs-a.reqs) );
+  // 热门账号：在途 / 有真实流量 / 异常 / 停用的才显示；其余折叠
+  const hot=accs.filter(a=>a.inflight>0||a.reqs>0||a.err>0||a.dead);
+  const accsShown=CHAIN.showAllAccounts? accs : (hot.length? hot : accs.slice(0,6));
+  // 左列密钥：真实事件里出现过的 key（最近 60s）+ 当前在途 key
+  const keyMap={};
+  (CHAIN.events||[]).forEach(e=>{ if(now-(e.ts||0)>60000||!e.key) return;
+    keyMap[e.key]=(keyMap[e.key]||0)+1; });
+  (LIVE.inflight?.keys||[]).forEach(n=>{ keyMap[n]=Math.max(keyMap[n]||0,1); });
+  const keys=Object.keys(keyMap).map(n=>({name:n,count:keyMap[n]}));
+  const liveActive=(LIVE.inflight?.keys||[]).length>0 || edges.length>0 || now-CHAIN.lastEventTs<8000;
+  CHAIN.data=Object.assign({},D,{active:liveActive,keys,accs:accsShown,edges,accsTotal:accs.length});
 
   // ③ 到达密度（含节拍阈值）
   const pace=slice.map(p=>p.arrive_rps||0);
@@ -1927,6 +1950,8 @@ function drawLive(){
       + (rest>0? `<span class="lg">其余 ${rest} 个</span>`:""))
     || `<span class="muted">还没有账号</span>`;
 
+  // 每次数据更新都重画一次静态拓扑（动画关时 loop 不重画，必须在这里画）
+  chainDraw(0);
   chainStart();
 }
 
@@ -1934,13 +1959,29 @@ async function liveTick(){
   if(state.tab!=="overview" || document.visibilityState!=="visible") return;
   if(!document.getElementById("cvChain")) return;
   try{
-    const [hist, infl] = await Promise.all([
+    const [hist, infl, ev] = await Promise.all([
       api("/api/metrics-history?win="+(liveUseCoarse()?"coarse":"fine")),
-      api("/api/inflight").catch(()=>({active:false, keys:[], key_counts:{}, accounts:{}}))
+      api("/api/inflight").catch(()=>({active:false, keys:[], key_counts:{}, accounts:{}})),
+      api("/api/events"+(CHAIN.eventInit? "?since="+CHAIN.eventSeq : "")).catch(()=>null)
     ]);
     LIVE.hist = hist;
     LIVE.meta = hist.accounts||[];
     LIVE.inflight = infl;
+    // 真实链路事件：初始化时只记 latest 不回放历史；之后每条新事件累积进 60s 窗口，
+    // 用于聚合「哪把密钥打到哪个账号」的真实流量（边宽/颜色/粒子全据此，绝无合成）
+    if(ev){
+      if(!CHAIN.eventInit){ CHAIN.eventInit=true; CHAIN.eventSeq=ev.latest||0; }
+      else if(ev.events && ev.events.length){
+        ev.events.forEach(e=>{
+          if(e.seq<=CHAIN.eventSeq) return;
+          CHAIN.eventSeq=e.seq;
+          CHAIN.events.push({...e, ts:e.ts||Date.now()});
+          CHAIN.lastEventTs=Date.now();
+        });
+        const cutoff=Date.now()-60000;
+        CHAIN.events=CHAIN.events.filter(e=>e.ts>=cutoff).slice(-600);
+      }
+    }
     drawLive();
   }catch(e){ /* 静默：下一次 tick 自动重试 */ }
 }
@@ -1971,11 +2012,48 @@ function bindLive(){
   document.querySelectorAll(".win-pill").forEach(b=>{
     b.onclick=()=>{ LIVE.win=b.dataset.win; render(); liveTick(); };
   });
-  // 「只看活跃」开关：跨渲染保留 LIVE.activeOnly，勾选/取消立即按新口径重画账号池
-  const ao=document.getElementById("chActiveOnly");
-  if(ao){
-    ao.checked = LIVE.activeOnly;
-    ao.onchange=()=>{ LIVE.activeOnly=ao.checked; drawLive(); };
+  // 流量动画开关（默认开）：开/关立即生效
+  const fa=document.getElementById("chFlowAnim");
+  if(fa){
+    fa.checked=CHAIN.flowAnim;
+    fa.onchange=()=>{ CHAIN.flowAnim=fa.checked; if(fa.checked) chainStart(); else { CHAIN.dots.length=0; chainDraw(0); } };
+  }
+  // 画布交互：点击「+N 账号」区域展开/折叠全部；悬停显示真实数据 tooltip
+  const cv=document.getElementById("cvChain"), tip=document.getElementById("chainTip");
+  if(cv){
+    const rel=e=>{ const r=cv.getBoundingClientRect(); return [e.clientX-r.left, e.clientY-r.top]; };
+    cv.onmousemove=e=>{
+      const [mx,my]=rel(e), hit=chainHit(mx,my);
+      CHAIN.hover=hit;
+      if(!hit||!tip){ if(tip) tip.style.display="none"; return; }
+      let html="";
+      if(hit.type==="acc"){
+        const a=hit.node.acc;
+        html=`<b>${esc(a.name||a.id)}</b> · ${esc(a.upstream||"账号")}<div class="r"><span>在途</span><b>${a.inflight||0}</b></div><div class="r"><span>60s 请求</span><b>${a.reqs||0}</b></div><div class="r"><span>错误</span><b>${a.err||0}</b></div>`+(a.dead?`<div style="color:#B45309">冷却/停用</div>`:"");
+      } else if(hit.type==="key"){
+        const k=hit.node.key;
+        html=`<b>${esc(k.name)}</b><div class="r"><span>60s 请求</span><b>${k.count}</b></div><div class="r"><span>当前在途</span><b>${LIVE.inflight?.key_counts?.[k.name]||0}</b></div>`;
+      } else if(hit.type==="gw"){
+        const D=CHAIN.data;
+        html=`<b>网关 · FIFO</b><div class="r"><span>在途</span><b>${D.inflight||0}</b></div><div class="r"><span>排队</span><b>${D.queue||0}</b></div><div class="r"><span>429/min</span><b>${D.r429||0}</b></div>`;
+      } else if(hit.type==="edge"){
+        const e=hit.edge;
+        html=`<b>${esc(e.key)} → ${esc(e.accNode.acc.name||e.account_id)}</b><div class="r"><span>60s 请求</span><b>${e.count}</b></div><div class="r"><span>错误</span><b>${e.err}</b></div><div class="r"><span>429</span><b>${e.q429}</b></div><div class="r"><span>平均等待</span><b>${e.waitMS}ms</b></div>`;
+      }
+      tip.innerHTML=html;
+      tip.style.display="block";
+      const wrap=cv.parentElement.getBoundingClientRect();
+      let x=e.clientX-wrap.left+12, y=e.clientY-wrap.top+12;
+      if(x+tip.offsetWidth>wrap.width-4) x=e.clientX-wrap.left-tip.offsetWidth-10;
+      tip.style.left=x+"px"; tip.style.top=y+"px";
+    };
+    cv.onmouseleave=()=>{ if(tip) tip.style.display="none"; CHAIN.hover=null; };
+    cv.onclick=e=>{
+      const [mx,my]=rel(e), G=CHAIN.geom;
+      if(!G) return;
+      // 底部「+N 账号 / 展开全部」区域
+      if(my>G.h-20){ CHAIN.showAllAccounts=!CHAIN.showAllAccounts; drawLive(); }
+    };
   }
   liveTick();
 }

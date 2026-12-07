@@ -73,6 +73,7 @@ func (s *Server) consoleRoutes() {
 	m.HandleFunc("GET /api/stats", s.apiStats)
 	m.HandleFunc("GET /api/queue", s.apiQueue)
 	m.HandleFunc("GET /api/inflight", s.apiInflight)
+	m.HandleFunc("GET /api/events", s.apiEvents)
 	m.HandleFunc("GET /api/metrics-history", s.apiMetricsHistory)
 	m.HandleFunc("GET /api/logs", s.apiLogs)
 	m.HandleFunc("GET /api/bindings", s.apiBindings)
@@ -904,6 +905,24 @@ func (s *Server) apiInflight(w http.ResponseWriter, r *http.Request) {
 		"keys":       s.InFlightKeyNames(),
 		"key_counts": counts,
 		"accounts":   accCount,
+	}, nil)
+}
+
+// apiEvents 返回真实的链路事件（增量，按 seq）：每条 = 一次真实转发的完成/失败，
+// 含 key → account 映射。控制台据此画粒子——每条粒子对应一条真实请求，绝无合成。
+func (s *Server) apiEvents(w http.ResponseWriter, r *http.Request) {
+	if !s.authed(r) {
+		s.deny(w)
+		return
+	}
+	var since int64
+	if v := r.URL.Query().Get("since"); v != "" {
+		since, _ = strconv.ParseInt(v, 10, 64)
+	}
+	evts := s.Store.LinkEventsSince(since)
+	writeJSON(w, 200, map[string]any{
+		"events": evts,
+		"latest": s.Store.LinkEventLatestSeq(),
 	}, nil)
 }
 

@@ -829,6 +829,18 @@ func RecommendScenario(p LoadProfile) (ScenarioPreset, string) {
 // ---------------------------------------------------------------------------
 
 // Store 是全部持久化状态的唯一真源。
+// LinkEvent 一条真实转发完成的链路事件（key → account），供控制台画真实粒子。
+// 由 AppendUsage 在写入 usage 时同步推入内存环形缓冲，仅在进程内保留，不落盘。
+type LinkEvent struct {
+	Seq       int64  `json:"seq"`
+	TS        int64  `json:"ts"` // Unix 毫秒
+	Key       string `json:"key"`
+	AccountID string `json:"account_id"`
+	Account   string `json:"account"`
+	Phase     string `json:"phase"` // done / error
+	WaitMS    int64  `json:"wait_ms"`
+}
+
 type Store struct {
 	mu        sync.RWMutex
 	Dir       string
@@ -850,6 +862,11 @@ type Store struct {
 	keysDirty atomic.Bool
 	usageMu   sync.Mutex
 	usageBuf  []map[string]any
+	// linkEvts 内存环形缓冲：最近 N 条真实链路事件（key→account），不落盘。
+	// 由 AppendUsage 同步推入；apiEvents 按 seq 增量拉取给控制台画真实粒子。
+	linkEvtMu   sync.Mutex
+	linkEvts    []LinkEvent
+	linkEvtNext int64
 	// #20 补漏：bindingsDirty 由热路径 Bind（Pick 每个粘性会话请求都会调）打标，
 	// 维护循环 FlushBindings 批量写盘，避免每请求同步 saveBindingsLocked。
 	// 与 keysDirty 一样走 s.mu 保护（s.Bindings 在 s.mu 下），无需独立锁。
@@ -1989,9 +2006,59 @@ func (s *Store) AppendUsage(record map[string]any) {
 	s.usageBuf = append(s.usageBuf, record)
 	s.usageMu.Unlock()
 
+	// 真实链路事件：任何带 key_name + account_id 的完成/失败记录都推入内存环形缓冲，
+	// 控制台据此画「哪把密钥打到哪个账号」的真实粒子（每条粒子=一条真实请求）。
+	kn, _ := record["key_name"].(string)
+	aid, _ := record["account_id"].(string)
+	phase, _ := record["phase"].(string)
+	if kn != "" && aid != "" && (phase == "done" || phase == "error") {
+		an, _ := record["account"].(string)
+		wait, _ := record["wait_ms"].(int64)
+		s.linkEvtMu.Lock()
+		seq := s.linkEvtNext + 1
+		s.linkEvtNext = seq
+		s.linkEvts = append(s.linkEvts, LinkEvent{
+			Seq: seq, TS: time.Now().UnixMilli(), Key: kn, AccountID: aid,
+			Account: an, Phase: phase, WaitMS: wait,
+		})
+		if len(s.linkEvts) > 400 {
+			s.linkEvts = s.linkEvts[len(s.linkEvts)-400:]
+		}
+		s.linkEvtMu.Unlock()
+	}
+
 	// 行数计数只作「是否该截断」的触发器，真正截断在 FlushUsage 批量落盘后
 	// 于磁盘态上执行（此处文件里还没有这批缓冲行，不能据此截断）。
 	s.usageLineCount.Add(1)
+}
+
+// LinkEventLatestSeq 当前最新链路事件序号（前端据此初始化 since，避免拉取历史事件）。
+func (s *Store) LinkEventLatestSeq() int64 {
+	s.linkEvtMu.Lock()
+	defer s.linkEvtMu.Unlock()
+	return s.linkEvtNext
+}
+
+// LinkEventsSince 返回 seq 之后的真实链路事件（供控制台增量拉取画粒子）。
+// 环形缓冲只保留最近 400 条；若 since 过旧被淘汰，从现存最老一条之后返回。
+func (s *Store) LinkEventsSince(since int64) []LinkEvent {
+	s.linkEvtMu.Lock()
+	defer s.linkEvtMu.Unlock()
+	if len(s.linkEvts) == 0 {
+		return nil
+	}
+	start := 0
+	if since >= s.linkEvts[0].Seq {
+		for start < len(s.linkEvts) && s.linkEvts[start].Seq <= since {
+			start++
+		}
+	}
+	if start >= len(s.linkEvts) {
+		return nil
+	}
+	out := make([]LinkEvent, len(s.linkEvts)-start)
+	copy(out, s.linkEvts[start:])
+	return out
 }
 
 // FlushUsage 批量把 usageBuf 里的记录一次性追加到 usage.jsonl（#20：维护循环周期调用）。
