@@ -1449,17 +1449,15 @@ function chainGeom(w,h){
   const accs = CHAIN.data.accs || [];
   const narrow = w < 620;
 
-  // 布局：内容区在上、底部留一条「总线」通道。所有节点都在总线上沿，
-  // 落线统一从上往下落到总线，粒子沿总线走（从网关下方穿过），不再插进网关盒面。
-  const busBand = 26;
-  const areaH = Math.max(60, h - busBand);
-  const midY = areaH*0.46;
+  // 布局：密钥（左）· 网关（中）· 账号池（右）保持同一水平带。
+  // 粒子走网关盒「正下方」的浅通道（一个小 U），不穿盒面，也不下探到画布底。
+  const midY = h*0.47;
 
   // 左列：在途下游密钥
   const nCli = active ? keys.length : 0;
   const cliX = narrow?32:50;
   const cliW = Math.min(narrow?84:130, w*0.22), cliH = narrow?19:24;
-  const cstep = nCli>1 ? Math.min(narrow?22:30, (areaH-40)/Math.max(1,nCli-1)) : 0;
+  const cstep = nCli>1 ? Math.min(narrow?22:30, (h-40)/Math.max(1,nCli-1)) : 0;
   const cliNodes = [];
   for(let i=0;i<nCli;i++){
     cliNodes.push({ x:cliX+cliW/2, y:midY + (i-(nCli-1)/2)*cstep, w:cliW, h:cliH, key:keys[i], color:keyColor(keys[i].name) });
@@ -1489,17 +1487,10 @@ function chainGeom(w,h){
     nodes.push({ x:dotX, y, r:6, acc:accs[i], cell:{x0:colX, w:cellW} });
   }
 
-  // —— 底部「总线」：实时点线沿它走，从网关下方穿过 ——
-  const busY = h - 12;
-  // 每个密钥：竖直落到总线（x=密钥盒中心），带专属色
-  const keyDrops = cliNodes.map((nd,i)=>({ x:nd.x, y0:nd.y+nd.h/2, color:nd.color, key:nd.key, i }));
-  // 每个账号：圆点竖直落到总线（x=圆点中心）
-  const accDrops = nodes.map((nd,i)=>({ x:nd.x, y0:nd.y+nd.r+2, acc:nd.acc, i }));
-  // 总线横向范围（覆盖所有落点）
-  const busXs = keyDrops.concat(accDrops).map(d=>d.x);
-  const busX0 = busXs.length? Math.min.apply(null, busXs) : gw.x;
-  const busX1 = busXs.length? Math.max.apply(null, busXs) : gw.x;
-  return { w, h, cliNodes, gw, nodes, busY, busX0, busX1, keyDrops, accDrops, narrow, active, cols };
+  // —— 网关正下方浅通道：粒子经此穿过网关盒下沿（只覆盖网关宽度，不占画布底）——
+  const laneY = gw.y + gw.h/2 + 13;
+  const inX = gw.x - gw.w/2, outX = gw.x + gw.w/2;
+  return { w, h, cliNodes, gw, nodes, laneY, inX, outX, narrow, active, cols };
 }
 
 function chainNodeBox(ctx,c,x,y,w,h,r){
@@ -1529,22 +1520,22 @@ function chainDraw(dt){
   const D=CHAIN.data;
   const active = G.active;
 
-  // —— 网关下方「总线」：实时点线沿它走，从网关下方穿过，不插进盒面 ——
-  // 先画总线横杆（在网关下方）
-  ctx.beginPath(); ctx.moveTo(G.busX0, G.busY); ctx.lineTo(G.busX1, G.busY);
-  ctx.strokeStyle="rgba(0,0,0,.14)"; ctx.lineWidth=2; ctx.stroke();
-  // 每个密钥：竖直落到总线（专属色；无在途则淡）
-  G.keyDrops.forEach(d=>{
-    const on = (D.keys||[]).some(k=>k.name===d.key.name);
-    ctx.beginPath(); ctx.moveTo(d.x, d.y0); ctx.lineTo(d.x, G.busY);
-    ctx.strokeStyle = d.color; ctx.globalAlpha = on? .5 : .16; ctx.lineWidth=1.4; ctx.stroke(); ctx.globalAlpha=1;
+  // —— 静态连线：密钥 → 网关（密钥专属色）→ 网关下方浅通道 → 账号 ——
+  // 密钥到网关左缘的入线 + 下沉到下方通道（每把密钥专属色，一眼分清流量来源）
+  G.cliNodes.forEach(nd=>{
+    ctx.beginPath(); ctx.moveTo(nd.x+nd.w/2, nd.y); ctx.lineTo(G.inX, nd.y);
+    ctx.lineTo(G.inX, G.laneY);
+    ctx.strokeStyle=nd.color; ctx.globalAlpha=.5; ctx.lineWidth=1.4; ctx.stroke(); ctx.globalAlpha=1;
   });
-  // 每个账号：竖直落到总线（在途高亮，其余淡灰）
-  G.accDrops.forEach(d=>{
-    const hot = d.acc.inflight>0;
-    ctx.beginPath(); ctx.moveTo(d.x, d.y0); ctx.lineTo(d.x, G.busY);
-    ctx.strokeStyle = hot? "rgba(37,99,235,.6)" : "rgba(0,0,0,.08)";
-    ctx.lineWidth = hot? 1.8 : 1; ctx.stroke();
+  // 网关正下方的浅通道横杆 + 出口上升：只覆盖网关宽度，粒子从这里穿过网关盒下沿
+  ctx.beginPath(); ctx.moveTo(G.inX, G.laneY); ctx.lineTo(G.outX, G.laneY); ctx.lineTo(G.outX, G.gw.y);
+  ctx.strokeStyle="rgba(0,0,0,.12)"; ctx.lineWidth=1.4; ctx.stroke();
+  // 网关右缘到每个账号的出线（在途高亮，其余淡灰）
+  G.nodes.forEach(nd=>{
+    const hot=nd.acc.inflight>0;
+    ctx.beginPath(); ctx.moveTo(G.outX, G.gw.y); ctx.lineTo(nd.x, nd.y);
+    ctx.strokeStyle = hot? "rgba(37,99,235,.55)" : "rgba(0,0,0,.08)";
+    ctx.lineWidth = hot? 1.6 : 1; ctx.stroke();
   });
 
   // —— 左列：在途下游密钥（全名，不截断）——
@@ -1622,26 +1613,28 @@ function chainDraw(dt){
   }
   CHAIN.idleDrawn=false;
 
-  // —— 粒子推进：沿「密钥 ↓ 总线 → 账号 ↑」跑；每把密钥一种专属色 ——
-  const busY=G.busY;
+  // —— 粒子推进：密钥 → 网关左缘下沉 → 网关下方浅通道 → 上升 → 账号 ——
   const moving=!CHAIN.reduced;
   if(moving && dt>0){
-    CHAIN.spawnAcc += Math.min(12, Math.max(D.arrive, D.inflight)) * dt;
+    CHAIN.spawnAcc += Math.min(16, Math.max(8, D.arrive, D.inflight*1.6)) * dt;
     const pick=(arr)=>arr.length? arr[Math.floor(Math.random()*arr.length)] : null;
-    const kd = G.keyDrops.length? G.keyDrops : [{x:G.gw.x, y0:G.gw.y, color:c.blue, key:{name:"—"}}];
-    const ad = G.accDrops.length? G.accDrops : [];
+    const kd = G.cliNodes.length? G.cliNodes : [{x:G.gw.x-60, y:G.gw.y, w:0, color:c.blue}];
+    const ad = G.nodes.length? G.nodes : [];
     while(CHAIN.spawnAcc>=1 && CHAIN.dots.length<80){
       CHAIN.spawnAcc-=1;
       const K = pick(kd);
-      const hotAccs = ad.filter(d=>d.acc.inflight>0);
+      const hotAccs = ad.filter(nd=>nd.acc.inflight>0);
       const A = pick(hotAccs.length? hotAccs : ad);
       if(!A) break;
-      // 路径 4 段：密钥底 → 总线(密钥x) → 总线(账号x) → 账号圆点
+      // 路径：密钥右缘 → (网关左缘,密钥y) → 下沉通道 → 横穿网关下沿 → 上升 → 账号圆点
+      const kx = K.x+(K.w||0)/2;
       const pts=[
-        [K.x, K.y0],
-        [K.x, busY],
-        [A.x, busY],
-        [A.x, A.y0]
+        [kx, K.y],
+        [G.inX, K.y],
+        [G.inX, G.laneY],
+        [G.outX, G.laneY],
+        [G.outX, G.gw.y],
+        [A.x, A.y]
       ];
       const len = chainLen(pts);
       const dur = 1.6 + Math.random()*0.5;
@@ -1666,8 +1659,8 @@ function chainDraw(dt){
     // 请求沿密钥色（每把密钥不同色）；回流绿；429 红。让「哪把密钥的流量」一眼可分。
     const col = d.kind==="429"? c.red : (d.kind==="res"? "#15803D" : d.color);
     ctx.beginPath(); ctx.moveTo(prev[0],prev[1]); ctx.lineTo(pos[0],pos[1]);
-    ctx.strokeStyle=col; ctx.globalAlpha=0.35; ctx.lineWidth=2.4; ctx.stroke(); ctx.globalAlpha=1;
-    ctx.beginPath(); ctx.arc(pos[0],pos[1], d.kind==="429"?3.2:2.4, 0, Math.PI*2);
+    ctx.strokeStyle=col; ctx.globalAlpha=0.5; ctx.lineWidth=2.8; ctx.stroke(); ctx.globalAlpha=1;
+    ctx.beginPath(); ctx.arc(pos[0],pos[1], d.kind==="429"?3.4:2.7, 0, Math.PI*2);
     ctx.fillStyle=col; ctx.fill();
   }
   return true;
