@@ -29,7 +29,7 @@ import (
 	"agneshub/internal/web"
 )
 
-var version = "1.1.4"
+var version = "1.1.5"
 
 func env(key, fallback string) string {
 	if v := os.Getenv(key); v != "" {

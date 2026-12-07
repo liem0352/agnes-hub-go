@@ -1259,7 +1259,7 @@ function bindSettingsEvents(){
 }
 
 /* ---------------- 实时动态图表（运行实况 · 总览第二屏） ---------------- */
-const LIVE = { timer:null, win:"60s", hist:null, meta:[],
+const LIVE = { timer:null, win:"60s", hist:null, meta:[], inflight:null,
                 barCur:null, barMoving:false, barDirty:true, barRaf:null };
 function liveWantPoints(){ return LIVE.win==="30s"?30:(LIVE.win==="5m"?300:(LIVE.win==="1h"?360:60)); }
 function liveUseCoarse(){ return LIVE.win==="1h"; }
@@ -1270,11 +1270,11 @@ function liveSection(){
   <div class="chain-card">
     <div class="chain-head">
       <h2>请求链路</h2>
-      <span class="sub">下游密钥（各软件）→ 网关（FIFO 节拍）→ 账号池 → 上游 · 每秒采样</span>
+      <span class="sub">在途下游密钥 → 网关（FIFO 节拍）→ 全量账号池 · 调用时实时亮起</span>
       <div class="chain-chips">
-        <span class="chip live idle" id="chLive"><i></i><span id="chLiveTxt">待命</span></span>
+        <span class="chip live idle" id="chLive"><i></i><span id="chLiveTxt">无在途调用</span></span>
         <span class="chip">到达 <b id="chArrive">0</b>/s</span>
-        <span class="chip">在途 <b id="chInflight">0</b></span>
+        <span class="chip" id="chKeysChip">在途密钥 <b id="chKeys">0</b></span>
         <span class="chip" id="chQueueChip">排队 <b id="chQueue">0</b></span>
         <span class="chip" id="ch429Chip">429 <b id="ch429">0</b>/min</span>
         ${["30s","60s","5m","1h"].map(x=>`<button class="win-pill ${LIVE.win===x?"on":""}" data-win="${x}">${x}</button>`).join("")}
@@ -1282,11 +1282,11 @@ function liveSection(){
     </div>
     <div class="chain-wrap"><canvas class="chain-canvas" id="cvChain"></canvas></div>
     <div class="chain-foot">
-      <span class="k"><i style="background:#2563EB"></i>请求（每把下游 key 一条入线）</span>
-      <span class="k"><i style="background:#15803D"></i>响应</span>
-      <span class="k"><i style="background:#B91C1C"></i>429（在网关内消化）</span>
-      <span class="k"><i style="background:#D6D3D1"></i>冷却 / 停用</span>
-      <span class="note" id="chainNote">粒子密度 = 真实到达速率 · 入线粗细按最近日志的下游密钥占比 · 队列槽 = 排队深度</span>
+      <span class="k"><i style="background:#2563EB"></i>在途请求（密钥 → 网关 → 该账号）</span>
+      <span class="k"><i style="background:#15803D"></i>响应回流</span>
+      <span class="k"><i style="background:#B91C1C"></i>429（网关内消化）</span>
+      <span class="k"><i style="background:#A8A29E"></i>账号池（全量 · 在途高亮）</span>
+      <span class="note" id="chainNote">左侧只显示「此刻正在请求」的密钥 · 右侧是全部账号 · 无调用时链路收起</span>
     </div>
   </div>
   <div class="chart-row">
@@ -1312,24 +1312,17 @@ function liveSection(){
 }
 
 /* ---------------- 请求链路：真实数据驱动的拓扑动画 ---------------- */
-const CHAIN = { raf:null, last:0, dots:[], spawnAcc:0, flash:0, flash429:0,
-                data:{arrive:0,done:0,queue:0,inflight:0,r429:0,accs:[]},
-                geom:null, idleDrawn:false,
+const CHAIN = { raf:null, last:0, dots:[], spawnAcc:0, flash429:0,
+                data:{arrive:0,done:0,queue:0,inflight:0,r429:0,
+                       active:false, keys:[], accs:[]},
+                geom:null, idleDrawn:false, cvEl:null,
                 reduced:(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) };
 
-function chainClients(){
-  const logs = state.logs||[];
-  const cnt = {};
-  for(const l of logs){ const n=(l.key_name||"未命名").trim()||"未命名"; cnt[n]=(cnt[n]||0)+1; }
-  let list = Object.keys(cnt).map(n=>({name:n, count:cnt[n]}));
-  if(!list.length){
-    list = (state.keys||[]).map(k=>({name:k.name||"未命名", count:k.used_today||0}));
-  }
-  const total = list.reduce((a,b)=>a+b.count,0)||1;
-  const off = {};
-  (state.keys||[]).forEach(k=>{ off[(k.name||"").trim()] = k.enabled===false; });
-  return list.sort((a,b)=>b.count-a.count).slice(0,4)
-    .map(x=>({ name:x.name, count:x.count, share:x.count/total, dead:!!off[x.name] }));
+// 账号是否冷却/停用（灰显用）：来自 stats 快照
+function chainDeadMap(){
+  const m={};
+  (state.stats?.accounts||[]).forEach(a=>{ m[a.id]=!a.enabled || (a.penalty_remaining_ms||0)>0; });
+  return m;
 }
 
 function chainColors(){
@@ -1369,47 +1362,62 @@ function chainAt(pts,L,p){
 }
 
 // 拓扑几何：多个下游密钥 → 网关 → N 个账号节点 → 上游
+// 拓扑：左=在途下游密钥列，中=网关，右=全量账号池（多列网格铺满）
+// 没有调用时密钥列与粒子隐藏，整卡收起为「链路待命」
 function chainGeom(w,h){
-  const accs = CHAIN.data.accs || [], clis = CHAIN.data.clients || [];
+  const active = !!CHAIN.data.active;
+  const keys = CHAIN.data.keys || [];
+  const accs = CHAIN.data.accs || [];
   const narrow = w < 620;
-  const midY = h*0.46;
-  const gw = {x:Math.round(w*(narrow?0.46:0.42)), y:midY, w:narrow?96:128, h:narrow?54:60};
-  const accX = Math.round(w*(narrow?0.76:0.72));
-  const up = {x:w-(narrow?32:54), y:midY, w:narrow?50:70, h:narrow?30:36};
-  const cliX = narrow?36:56;
-  const cliW = narrow?60:96, cliH = narrow?22:24;
+  const midY = h*0.5;
 
-  const nCli = Math.max(1, Math.min(narrow?2:4, clis.length));
-  const cstep = nCli>1 ? Math.min(narrow?26:30, (h-64)/(nCli-1)) : 0;
+  // 左列：在途下游密钥
+  const nCli = active ? keys.length : 0;
+  const cliX = narrow?32:50;
+  const cliW = Math.min(narrow?84:130, w*0.22), cliH = narrow?19:24;
+  const cstep = nCli>1 ? Math.min(narrow?22:30, (h-56)/Math.max(1,nCli-1)) : 0;
   const cliNodes = [];
   for(let i=0;i<nCli;i++){
-    const k = clis[i] || {name:"—", share:0, dead:true};
-    cliNodes.push({ x:cliX, y:midY + (i-(nCli-1)/2)*cstep, w:cliW, h:cliH, key:k });
+    cliNodes.push({ x:cliX+cliW/2, y:midY + (i-(nCli-1)/2)*cstep, w:cliW, h:cliH, key:keys[i] });
   }
 
-  const nAcc = Math.max(1, Math.min(narrow?4:6, accs.length));
-  const astep = nAcc>1 ? Math.min(34, (h-52)/(nAcc-1)) : 0;
+  // 中：网关
+  const gw = {x:Math.round(w*(narrow?0.50:0.46)), y:midY, w:narrow?86:124, h:narrow?54:66};
+
+  // 右：全量账号网格，铺满网关右侧到画布右缘
+  const rightAreaX0 = gw.x + gw.w/2 + 26;
+  const rightAreaX1 = w - 8;
+  const rightW = Math.max(40, rightAreaX1 - rightAreaX0);
+  const N = accs.length;
+  const cols = N<=4 ? 1 : (N<=10 ? 2 : (N<=24 ? 3 : 4));
+  const perCol = Math.ceil(Math.max(1,N)/cols);
+  const gapX = 10, gapY = narrow?18:20;
+  const cellW = Math.min(150, (rightW - (cols-1)*gapX)/cols);
+  const x0 = rightAreaX0 + (rightW - (cols*cellW+(cols-1)*gapX))/2;
   const nodes = [];
-  for(let i=0;i<nAcc;i++){
-    const a = accs[i] || {name:"—", color:"#A8A29E", share:0, dead:true};
-    nodes.push({ x:accX, y:midY + (i-(nAcc-1)/2)*astep, r:8, acc:a });
+  for(let i=0;i<N;i++){
+    const ci = Math.floor(i/perCol);
+    const ri = i%perCol;
+    const colRows = Math.min(perCol, N-ci*perCol);
+    const colX = x0 + ci*(cellW+gapX);
+    const dotX = colX + 14;                       // 色点靠左，名字往右
+    const y = midY + (ri-(colRows-1)/2)*gapY;
+    nodes.push({ x:dotX, y, r:6, acc:accs[i], cell:{x0:colX, w:cellW} });
   }
 
+  // 连线：密钥 → 网关
   const cliPaths = cliNodes.map(nd=>{
     const a=[nd.x+nd.w/2, nd.y], b=[gw.x-gw.w/2-1, gw.y];
     const pts = chainCurve(a,b,[a[0]+(b[0]-a[0])*0.6,a[1]],[b[0]-(b[0]-a[0])*0.2,b[1]],20);
     return { pts, len:chainLen(pts), node:nd };
   });
-
+  // 连线：网关 → 每个账号
   const paths = nodes.map(nd=>{
     const a=[gw.x+gw.w/2, gw.y], b=[nd.x-nd.r-2, nd.y];
-    const seg1 = chainCurve(a,b,[a[0]+(b[0]-a[0])*0.55,a[1]],[b[0]-(b[0]-a[0])*0.18,b[1]],18);
-    const c=[nd.x+nd.r+2, nd.y], d=[up.x-up.w/2, up.y];
-    const seg2 = chainCurve(c,d,[c[0]+(d[0]-c[0])*0.18,c[1]],[d[0]-(d[0]-c[0])*0.55,d[1]],18);
-    const full = seg1.concat(seg2.slice(1));
-    return { pts:full, len:chainLen(full), node:nd };
+    const pts = chainCurve(a,b,[a[0]+(b[0]-a[0])*0.5,a[1]],[b[0]-(b[0]-a[0])*0.15,b[1]],16);
+    return { pts, len:chainLen(pts), node:nd };
   });
-  return { w, h, cliNodes, cliPaths, gw, up, nodes, paths, narrow };
+  return { w, h, cliNodes, cliPaths, gw, nodes, paths, narrow, active, cols };
 }
 
 function chainNodeBox(ctx,c,x,y,w,h,r){
@@ -1428,165 +1436,137 @@ function chainDraw(dt){
   const cv=document.getElementById("cvChain");
   if(!cv) return false;
   CHAIN.cvEl=cv;
+  // 高度随账号数自适应：每行 18px，至少 176，最多 300（太多就 4 列收敛）
+  const N=(CHAIN.data.accs||[]).length;
+  const rows = N<=4?N:(N<=10?Math.ceil(N/2):(N<=24?Math.ceil(N/3):Math.ceil(N/4)));
+  const targetH = Math.max(176, Math.min(300, 64 + rows*20));
+  cv.style.height = targetH+"px";
   const {ctx,w,h}=setupCanvas(cv);
   const c=chainColors();
   const G=chainGeom(w,h); CHAIN.geom=G;
   const D=CHAIN.data;
-  const busy = D.arrive>0.02 || D.queue>0 || D.inflight>0 || D.r429>0;
+  const active = G.active;
 
-  // 连线：密钥 → 网关
+  // —— 连线：密钥 → 网关（仅在有调用时）——
   G.cliPaths.forEach(p=>{
     ctx.beginPath(); ctx.moveTo(p.pts[0][0],p.pts[0][1]);
     for(let i=1;i<p.pts.length;i++) ctx.lineTo(p.pts[i][0],p.pts[i][1]);
-    ctx.strokeStyle = p.node.key.dead ? c.line : "rgba(37,99,235,.14)";
-    ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.strokeStyle="rgba(37,99,235,.20)"; ctx.lineWidth=1.2; ctx.stroke();
   });
-  // 账号 → 上游
-  ctx.lineWidth=1; ctx.strokeStyle=c.line;
-  ctx.beginPath(); ctx.moveTo(G.up.x-G.up.w/2,G.up.y); ctx.lineTo(G.nodes.length?G.nodes[G.nodes.length-1].x+G.nodes[G.nodes.length-1].r+2:G.up.x-30,G.up.y); ctx.stroke();
+  // —— 连线：网关 → 每个账号（在途的高亮，其余淡灰）——
   G.paths.forEach(p=>{
-    ctx.beginPath();
-    ctx.moveTo(p.pts[0][0],p.pts[0][1]);
+    const hot = p.node.acc.inflight>0;
+    ctx.beginPath(); ctx.moveTo(p.pts[0][0],p.pts[0][1]);
     for(let i=1;i<p.pts.length;i++) ctx.lineTo(p.pts[i][0],p.pts[i][1]);
-    ctx.strokeStyle = p.node.acc.dead ? c.line : (p.node.acc.agg? "rgba(120,113,108,.28)" : "rgba(37,99,235,.16)");
-    ctx.lineWidth = p.node.acc.dead ? 1 : (p.node.acc.agg? 1.8 : 1.4);
-    if(p.node.acc.agg) ctx.setLineDash([4,3]);
-    ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle = hot? "rgba(37,99,235,.55)" : "rgba(0,0,0,.06)";
+    ctx.lineWidth = hot? 1.8 : 1; ctx.stroke();
   });
 
-  // 下游密钥（一个软件一把 key，各自一条入线）
+  // —— 左列：在途下游密钥（全名，不截断）——
   G.cliNodes.forEach(nd=>{
-    const dead=nd.key.dead;
     chainNodeBox(ctx,c,nd.x,nd.y,nd.w,nd.h,6);
     ctx.textAlign="left"; ctx.textBaseline="middle";
-    ctx.fillStyle = dead? c.faint : c.ink;
-    ctx.font = (G.narrow?"500 9px ":"500 10px ")+FONT;
+    ctx.fillStyle=c.ink; ctx.font=(G.narrow?"500 9px ":"500 10px ")+FONT;
     const nm=(nd.key.name||"—");
-    ctx.fillText(nm.length>6? nm.slice(0,6)+"…" : nm, nd.x-nd.w/2+7, nd.y);
-    if(!G.narrow){
-      ctx.textAlign="right"; ctx.fillStyle=dead? c.faint : c.muted; ctx.font="9px "+FONT;
-      ctx.fillText(nd.key.count>0? String(nd.key.count) : "—", nd.x+nd.w/2-6, nd.y);
+    ctx.fillText(nm, nd.x-nd.w/2+8, nd.y);
+    if(!G.narrow && nd.key.count>1){
+      ctx.textAlign="right"; ctx.fillStyle=c.muted; ctx.font="9px "+FONT;
+      ctx.fillText("×"+nd.key.count, nd.x+nd.w/2-6, nd.y);
     }
   });
-  if(G.cliNodes.length){
+  if(active){
     ctx.textAlign="left"; ctx.fillStyle=c.faint; ctx.font="9px "+FONT; ctx.textBaseline="alphabetic";
-    ctx.fillText("下游密钥", G.cliNodes[0].x-G.cliNodes[0].w/2, G.cliNodes[0].y-G.cliNodes[0].h/2-5);
+    ctx.fillText("在途密钥", G.cliNodes[0].x-G.cliNodes[0].w/2, G.cliNodes[0].y-G.cliNodes[0].h/2-6);
   }
 
-  // 网关（含队列槽）
+  // —— 中：网关（含队列槽）——
   chainNodeBox(ctx,c,G.gw.x,G.gw.y,G.gw.w,G.gw.h,9);
   ctx.textAlign="center"; ctx.textBaseline="middle";
   ctx.fillStyle=c.muted; ctx.font=(G.narrow?"500 9px ":"500 10px ")+FONT;
-  ctx.fillText(G.narrow?"网关 · FIFO":"网关 · FIFO 节拍", G.gw.x, G.gw.y-22);
+  ctx.fillText(G.narrow?"网关":"网关 · FIFO", G.gw.x, G.gw.y-22);
   const slots=Math.min(10, D.queue);
-  const sw=7, gap=3, total=10*sw+9*gap;
+  const sw=6, gap=3, total=10*sw+9*gap;
   const sx=G.gw.x-total/2;
   for(let i=0;i<10;i++){
-    ctx.fillStyle = i<slots ? c.amber : "rgba(0,0,0,.10)";
+    ctx.fillStyle = i<slots ? c.amber : "rgba(0,0,0,.08)";
     ctx.fillRect(sx+i*(sw+gap), G.gw.y-7, sw, 9);
   }
-  ctx.fillStyle=D.queue>0? c.ink : c.muted; ctx.font="600 10px "+FONT;
-  ctx.fillText("排队 "+D.queue+" · 在途 "+D.inflight, G.gw.x, G.gw.y+14);
+  ctx.fillStyle=D.queue>0? c.ink : c.muted; ctx.font="600 9px "+FONT;
+  ctx.fillText("排队 "+D.queue+" · 在途 "+D.inflight, G.gw.x, G.gw.y+15);
 
-  // 账号节点
+  // —— 右：全量账号（一行式：色点 + 名字 + 状态，不叠白盒）——
   G.nodes.forEach(nd=>{
-    const dead=nd.acc.dead, agg=nd.acc.agg;
-    if(agg){
-      const bw=17, bh=13;
-      ctx.beginPath();
-      const x=nd.x-bw, y=nd.y-bh/2, r=6;
-      ctx.moveTo(x+r,y); ctx.arcTo(x+bw,y,x+bw,y+bh,r); ctx.arcTo(x+bw,y+bh,x,y+bh,r);
-      ctx.arcTo(x,y+bh,x,y,r); ctx.arcTo(x,y,x+bw,y,r); ctx.closePath();
-      ctx.fillStyle=c.panel; ctx.fill();
-      ctx.setLineDash([3,2]); ctx.strokeStyle=c.line2; ctx.lineWidth=1.2; ctx.stroke(); ctx.setLineDash([]);
-      ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.fillStyle=c.muted; ctx.font="9px "+FONT;
-      ctx.fillText("+"+(nd.acc.name.replace(/\D/g,"")||"n"), nd.x, nd.y);
-    }else{
-      ctx.beginPath(); ctx.arc(nd.x,nd.y,nd.r,0,Math.PI*2);
-      ctx.fillStyle = dead? c.panel2 : (nd.acc.color||c.blue);
-      ctx.globalAlpha = dead?1:0.9; ctx.fill(); ctx.globalAlpha=1;
-      ctx.strokeStyle = dead? c.line2 : "#fff"; ctx.lineWidth=1.5; ctx.stroke();
+    const a=nd.acc, hot=a.inflight>0, dead=a.dead;
+    const tx=nd.cell.x0+14;                       // 圆点 x
+    const nameX=tx+nd.r+6;                          // 名字起点
+    // 在途：外发光
+    if(hot){
+      ctx.beginPath(); ctx.arc(tx,nd.y,nd.r+5,0,Math.PI*2);
+      ctx.fillStyle="rgba(37,99,235,.16)"; ctx.fill();
     }
-    const lx = nd.x + (nd.acc.agg? 22 : nd.r+6);
-    ctx.textAlign="left";
+    // 色点
+    ctx.beginPath(); ctx.arc(tx,nd.y,nd.r,0,Math.PI*2);
+    ctx.fillStyle = dead? "#D6D3D1" : (a.color||c.blue);
+    ctx.globalAlpha = dead? .9 : .95; ctx.fill(); ctx.globalAlpha=1;
+    ctx.strokeStyle = hot? c.blue : "rgba(0,0,0,.08)"; ctx.lineWidth= hot?2:1; ctx.stroke();
+    // 名字（全名，不截断）
+    ctx.textAlign="left"; ctx.textBaseline="middle";
     ctx.fillStyle = dead? c.faint : c.ink;
     ctx.font=(G.narrow?"500 9px ":"500 10px ")+FONT;
-    if(!nd.acc.agg) ctx.fillText((nd.acc.name||"—").slice(0,G.narrow?5:8), lx, nd.y-(G.narrow?0:4));
-    else { ctx.fillStyle=c.faint; ctx.fillText("其余", lx, nd.y-(G.narrow?0:4)); }
-    ctx.fillStyle = dead? c.faint : c.muted;
+    ctx.fillText((a.name||"—"), nameX, nd.y-(G.narrow?0:4));
+    // 状态（窄屏省略，空间不够）
     if(!G.narrow){
-      ctx.font="10px "+FONT;
-      ctx.fillText(dead?"冷却":(nd.acc.share>0? Math.round(nd.acc.share*100)+"%":"—"), lx, nd.y+7);
+      ctx.font="9px "+FONT; ctx.textBaseline="middle";
+      if(dead){ ctx.fillStyle=c.faint; ctx.fillText("冷却/停用", nameX, nd.y+6); }
+      else if(hot){ ctx.fillStyle=c.blue; ctx.fillText(a.inflight+" 在途", nameX, nd.y+6); }
+      else { ctx.fillStyle="rgba(0,0,0,.28)"; ctx.fillText("空闲", nameX, nd.y+6); }
     }
   });
 
-  // 上游
-  chainNodeBox(ctx,c,G.up.x,G.up.y,G.up.w,G.up.h,7);
-  if(CHAIN.flash429>0){
-    ctx.beginPath(); ctx.arc(G.up.x,G.up.y,26+10*(1-CHAIN.flash429),0,Math.PI*2);
-    ctx.strokeStyle="rgba(185,28,28,"+(CHAIN.flash429*0.55)+")"; ctx.lineWidth=2; ctx.stroke();
-  }
-  ctx.textAlign="center"; ctx.textBaseline="middle";
-  ctx.fillStyle=c.muted; ctx.font="500 10px "+FONT;
-  ctx.fillText("上游", G.up.x, G.up.y-8);
-  ctx.fillStyle=D.r429>0?c.red:c.ink; ctx.font="600 11px "+FONT;
-  ctx.fillText(D.r429>0? D.r429+" 429/m":"正常", G.up.x, G.up.y+7);
-
-  // 空闲：画一次静态图，不跑粒子
-  if(!busy){
+  // —— 无调用：收起为一条待命提示 ——
+  if(!active){
     ctx.textAlign="center"; ctx.fillStyle=c.faint; ctx.font="11px "+FONT;
-    ctx.fillText("当前无流量 · 链路待命", w/2, h-12);
+    ctx.fillText("当前无在途调用 · 客户端请求进来时这里会实时亮起", w/2, h-10);
     CHAIN.dots.length=0; CHAIN.idleDrawn=true;
     return true;
   }
   CHAIN.idleDrawn=false;
 
-  // 粒子推进
-  const moving = !CHAIN.reduced;
+  // —— 粒子推进：只沿「密钥→网关→在途账号」跑 ——
+  const moving=!CHAIN.reduced;
   if(moving && dt>0){
-    CHAIN.spawnAcc += Math.min(12, D.arrive) * dt;
-    // 按下游密钥占比挑入线，再按账号占比挑出线
-    const pick = (arr)=>{
-      if(!arr.length) return null;
-      const tot = arr.reduce((a,b)=>a+(b.node.key?.share||b.node.acc?.share||0),0);
-      if(tot<=0) return arr[Math.floor(Math.random()*arr.length)];
-      let r=Math.random()*tot;
-      for(const x of arr){ r -= (x.node.key?.share||x.node.acc?.share||0); if(r<=0) return x; }
-      return arr[arr.length-1];
-    };
+    CHAIN.spawnAcc += Math.min(12, Math.max(D.arrive, D.inflight)) * dt;
+    const pick=(arr)=>arr.length? arr[Math.floor(Math.random()*arr.length)] : null;
     while(CHAIN.spawnAcc>=1 && CHAIN.dots.length<80){
       CHAIN.spawnAcc-=1;
-      const cp = pick(G.cliPaths), ap = pick(G.paths);
+      const hotPaths = G.paths.filter(p=>p.node.acc.inflight>0);
+      const ap = pick(hotPaths.length? hotPaths : G.paths);
+      const cp = pick(G.cliPaths);
       if(!ap) break;
       const pre = cp? cp.pts : [];
       const pts = pre.concat(ap.pts);
       const len = chainLen(pts);
-      const gwP = pre.length? chainLen(pre)/len : 0;
-      const dur = 1.8 + Math.random()*0.6;
+      const gwP = pre.length? chainLen(pre)/len : 0.5;
+      const dur = 1.6 + Math.random()*0.5;
       CHAIN.dots.push({ path:pts, len, p:0, v:1/dur, kind:"req", gwP,
-        stall: D.queue>0? Math.min(0.9, 0.05+D.queue*0.05) : 0 });
+        stall: D.queue>0? Math.min(0.9, 0.05+D.queue*0.05):0 });
     }
     CHAIN.flash429 = Math.max(CHAIN.flash429 - dt*0.9, 0);
     for(const d of CHAIN.dots){
       if(d.hold>0){ d.hold-=dt; continue; }
       d.p += d.v*dt;
       if(d.kind==="req" && d.p>d.gwP && d.stall>0){ d.hold=d.stall; d.stall=0; }
-      if(d.p>=1){
-        d.kind="res"; d.p=1; d.v=-Math.abs(d.v); d.hold=0.1;
-        if(Math.random()<Math.min(0.5, D.r429/60*3)){ d.kind="429"; CHAIN.flash429=1; }
-      }
-      // 429 在网关内被消化，不会回到客户端
+      if(d.p>=1){ d.kind="res"; d.p=1; d.v=-Math.abs(d.v); d.hold=0.1;
+        if(Math.random()<Math.min(0.5, D.r429/60*3)){ d.kind="429"; CHAIN.flash429=1; } }
       if(d.kind==="429" && d.p<=d.gwP+0.02) d.dead=true;
       if(d.p<=0.0005) d.dead=true;
     }
-    CHAIN.dots = CHAIN.dots.filter(d=>!d.dead && d.p<=1.0001 && d.p>=-0.001);
+    CHAIN.dots = CHAIN.dots.filter(d=>!d.dead && d.p<=1.0001);
   }
-
-  // 粒子绘制
   for(const d of CHAIN.dots){
-    const oy = d.kind==="req"? 0 : 8;   // 回程走下半侧，方向一眼可读
+    const oy = d.kind==="req"? 0 : 8;
     const pos = chainAt(d.path, d.len, Math.max(0,Math.min(1,d.p))); pos[1]+=oy;
-    const prev = chainAt(d.path, d.len, Math.max(0,Math.min(1,d.p - Math.sign(d.v)*0.045))); prev[1]+=oy;
+    const prev = chainAt(d.path, d.len, Math.max(0,Math.min(1,d.p-Math.sign(d.v)*0.05))); prev[1]+=oy;
     const col = d.kind==="429"? c.red : (d.kind==="res"? c.green : c.blue);
     ctx.beginPath(); ctx.moveTo(prev[0],prev[1]); ctx.lineTo(pos[0],pos[1]);
     ctx.strokeStyle=col; ctx.globalAlpha=0.25; ctx.lineWidth=2.4; ctx.stroke(); ctx.globalAlpha=1;
@@ -1771,41 +1751,40 @@ function drawLive(){
             inflight:last.inflight||0, r429:last.r429_pm||0 };
   const set=(id,v)=>{ const el=document.getElementById(id); if(el) el.textContent=v; };
   set("chArrive", D.arrive.toFixed(1));
-  set("chInflight", D.inflight);
   set("chQueue", D.queue);
   set("ch429", D.r429);
   const qc=document.getElementById("chQueueChip"); if(qc) qc.className="chip"+(D.queue>0?" hot":"");
   const rc=document.getElementById("ch429Chip"); if(rc) rc.className="chip"+(D.r429>0?" hot":"");
+  // 在途状态以 /api/inflight 为准：哪把密钥正在请求就亮哪个（不靠历史占比猜）
+  const activeKeys=(LIVE.inflight?.keys||[]);
+  set("chKeys", activeKeys.length);
+  const kc=document.getElementById("chKeysChip"); if(kc) kc.className="chip"+(activeKeys.length>0?" hot":"");
   const live=document.getElementById("chLive"), liveTxt=document.getElementById("chLiveTxt");
-  const busy=D.arrive>0.02||D.queue>0||D.inflight>0||D.r429>0;
-  if(live){ live.className="chip live"+(busy?"":" idle"); }
-  if(liveTxt) liveTxt.textContent = busy? "链路运行中" : "待命";
+  const running = activeKeys.length>0;
+  if(live){ live.className="chip live"+(running?"":" idle"); }
+  if(liveTxt){
+    liveTxt.textContent = running
+      ? activeKeys.slice(0,3).map(k=>k==="控制台"?"控制台":k).join(" · ") + (activeKeys.length>3?" …":"")
+      : "无在途调用";
+    liveTxt.title = running ? "当前正在请求的下游密钥（实时）" : "此刻没有任何密钥在请求";
+  }
 
-  // ② 账号占比 → 链路分支（取前 5，带冷却/停用标记）
+  // ② 全量账号池 + 实时在途（哪个密钥在请求就亮哪个；无调用时链路收起）
   const meta=LIVE.meta||[];
   const cols=liveAccCols(slice);
   const sums=new Array(meta.length).fill(0);
   for(const col of cols){ for(let i=0;i<meta.length;i++){ sums[i]+=(col[i]||0); } }
   const lt=sums.reduce((a,b)=>a+b,0)||0;
-  const deadMap={};
-  (state.stats?.accounts||[]).forEach(a=>{ deadMap[a.id] = !a.enabled || (a.penalty_remaining_ms||0)>0; });
-  // 账号很多时只画前 N 条，其余合并成一条聚合分支（否则 20 个账号全画出来会糊成一片）
-  const allAcc = meta.map((m,i)=>({
+  const deadMap=chainDeadMap();
+  const inflMap=LIVE.inflight?.accounts||{};   // 账号 id → 当前在途数
+  // 全量账号（不再截断 / 聚合），在途数来自 /api/inflight 实时值
+  const accs = meta.map((m,i)=>({
     id:m.id, name:m.name, color:m.color,
-    share: lt? (sums[i]||0)/lt : 0,
+    inflight: inflMap[m.id]||0,
     dead: !!deadMap[m.id]
-  })).sort((a,b)=>b.share-a.share);
-  const NACC = (window.innerWidth<620)? 3 : 5;
-  let accs = allAcc.slice(0, NACC);
-  if(allAcc.length > NACC){
-    const rest = allAcc.slice(NACC);
-    accs = accs.concat([{
-      id:"__agg__", name:"其余 "+rest.length, color:"#A8A29E", agg:true,
-      share: rest.reduce((a,b)=>a+b.share,0),
-      dead: rest.every(r=>r.dead)
-    }]);
-  }
-  CHAIN.data = Object.assign({}, D, { accs, clients: chainClients() });
+  }));
+  const keys=(LIVE.inflight?.keys||[]).map(n=>({ name:n, count:LIVE.inflight?.key_counts?.[n]||1 }));
+  CHAIN.data = Object.assign({}, D, { active: keys.length>0, keys, accs });
 
   // ③ 到达密度（含节拍阈值）
   const pace=slice.map(p=>p.arrive_rps||0);
@@ -1861,8 +1840,13 @@ async function liveTick(){
   if(state.tab!=="overview" || document.visibilityState!=="visible") return;
   if(!document.getElementById("cvChain")) return;
   try{
-    LIVE.hist = await api("/api/metrics-history?win="+(liveUseCoarse()?"coarse":"fine"));
-    LIVE.meta = LIVE.hist.accounts||[];
+    const [hist, infl] = await Promise.all([
+      api("/api/metrics-history?win="+(liveUseCoarse()?"coarse":"fine")),
+      api("/api/inflight").catch(()=>({active:false, keys:[], key_counts:{}, accounts:{}}))
+    ]);
+    LIVE.hist = hist;
+    LIVE.meta = hist.accounts||[];
+    LIVE.inflight = infl;
     drawLive();
   }catch(e){ /* 静默：下一次 tick 自动重试 */ }
 }

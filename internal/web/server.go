@@ -17,8 +17,10 @@ import (
 	"log"
 	"net/http"
 	"runtime/debug"
+	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"agneshub/internal/config"
@@ -46,6 +48,69 @@ type Server struct {
 	// responsesProbe 缓存上游 /responses 端点的可用性探测结果（按站点+模型）。
 	// 仅 /v1/responses 的 auto 模式使用；nil 表示不缓存（每次都探测）。
 	responsesProbe *responsesProbeCache
+
+	// inFlightKeys 登记「此刻正在转发的下游密钥」：keyName → 在途请求数。
+	// 转发入口（handleTextish / handleMedia / handleChatProxy）进入时 +1、返回时 -1，
+	// 供控制台「请求链路」实时显示「哪几把密钥正在请求」——而不是按历史占比猜。
+	inFlightMu    sync.Mutex
+	inFlightKeys  map[string]int
+}
+
+// markKeyInflight 把一把下游密钥记为在途。返回取消函数，handler 结束时调用它释放。
+// 传入 keyName（空则记为 "—"），重复调用同一名累加计数，多次 defer 各释放一次。
+func (s *Server) markKeyInflight(keyName string) (func()) {
+	name := strings.TrimSpace(keyName)
+	if name == "" {
+		name = "—"
+	}
+	s.inFlightMu.Lock()
+	if s.inFlightKeys == nil {
+		s.inFlightKeys = map[string]int{}
+	}
+	s.inFlightKeys[name]++
+	s.inFlightMu.Unlock()
+	released := false
+	return func() {
+		if released {
+			return
+		}
+		released = true
+		s.inFlightMu.Lock()
+		s.inFlightKeys[name]--
+		if s.inFlightKeys[name] <= 0 {
+			delete(s.inFlightKeys, name)
+		}
+		s.inFlightMu.Unlock()
+	}
+}
+
+// InFlightKeyNames 当前正在请求的下游密钥名集合（去重，按在途数降序）。
+func (s *Server) InFlightKeyNames() []string {
+	counts := s.InFlightKeyCounts()
+	out := make([]string, 0, len(counts))
+	for k := range counts {
+		out = append(out, k)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if counts[out[i]] != counts[out[j]] {
+			return counts[out[i]] > counts[out[j]]
+		}
+		return out[i] < out[j]
+	})
+	return out
+}
+
+// InFlightKeyCounts 当前在途请求数：keyName → 并发数（仅含 >0 的项）。
+func (s *Server) InFlightKeyCounts() map[string]int {
+	s.inFlightMu.Lock()
+	defer s.inFlightMu.Unlock()
+	out := map[string]int{}
+	for k, v := range s.inFlightKeys {
+		if v > 0 {
+			out[k] = v
+		}
+	}
+	return out
 }
 
 // New 构造服务。
@@ -635,6 +700,10 @@ func (s *Server) handleTextish(w http.ResponseWriter, r *http.Request, path stri
 		writeErr(w, e)
 		return
 	}
+	// 在途登记：控制台「请求链路」据此实时显示「哪把下游密钥正在请求」。
+	// 任何 return 路径（鉴权失败 / 排队超时 / 正常返回 / 客户端断开）都经 defer 释放。
+	releaseKey := s.markKeyInflight(item.Name)
+	defer releaseKey()
 	body, rawBody, e := readBody(r)
 	if e != nil {
 		writeErr(w, e)
@@ -755,6 +824,9 @@ func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request, path, modal
 		writeErr(w, e)
 		return
 	}
+	// 显式媒体端点不经过 handleTextish，单独登记在途密钥（defer 覆盖所有 return 路径）。
+	releaseKey := s.markKeyInflight(item.Name)
+	defer releaseKey()
 	body, rawBody, e := readBody(r)
 	if e != nil {
 		writeErr(w, e)

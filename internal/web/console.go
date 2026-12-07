@@ -72,6 +72,7 @@ func (s *Server) consoleRoutes() {
 
 	m.HandleFunc("GET /api/stats", s.apiStats)
 	m.HandleFunc("GET /api/queue", s.apiQueue)
+	m.HandleFunc("GET /api/inflight", s.apiInflight)
 	m.HandleFunc("GET /api/metrics-history", s.apiMetricsHistory)
 	m.HandleFunc("GET /api/logs", s.apiLogs)
 	m.HandleFunc("GET /api/bindings", s.apiBindings)
@@ -878,6 +879,32 @@ func (s *Server) apiQueue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"queue": s.Hub.QueueView()}, nil)
+}
+
+// apiInflight 返回「此刻正在请求的下游密钥」：哪些密钥正在转发、各自在途并发数。
+// 控制台「请求链路」据此实时显示——哪个软件在调用就亮哪个，而不是按历史占比猜。
+// 同时返回各账号当前在途数（Hub.Inflight），让链路右侧账号池也能实时高亮。
+func (s *Server) apiInflight(w http.ResponseWriter, r *http.Request) {
+	if !s.authed(r) {
+		s.deny(w)
+		return
+	}
+	counts := s.InFlightKeyCounts()
+	// 账号在途：id → 当前在途请求数（>0 即正在被调用）
+	accCount := map[string]int{}
+	for _, a := range s.Store.AccountsSnapshot() {
+		n := 0
+		if s.Hub != nil {
+			n = s.Hub.Inflight(a.ID)
+		}
+		accCount[a.ID] = n
+	}
+	writeJSON(w, 200, map[string]any{
+		"active":     len(counts) > 0,
+		"keys":       s.InFlightKeyNames(),
+		"key_counts": counts,
+		"accounts":   accCount,
+	}, nil)
 }
 
 // apiMetricsHistory 返回实时图表用的历史序列（任务管理器风格动态图数据源）。
@@ -1786,6 +1813,9 @@ func (s *Server) handleChatProxy(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, e)
 		return
 	}
+	// 控制台内置聊天也走账号池：作为「控制台」登记在途，让请求链路反映它。
+	releaseKey := s.markKeyInflight("控制台")
+	defer releaseKey()
 	settings := s.Store.SettingsSnapshot()
 	requested := strings.TrimSpace(asStr(body["model"]))
 	wantsStream := truthy(body["stream"])
@@ -2026,6 +2056,8 @@ func (s *Server) handleChatMediaProxy(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, e)
 		return
 	}
+	// 控制台内置聊天（图/视频）也走账号池：作为「控制台」登记在途。
+	defer s.markKeyInflight("控制台")()
 	settings := s.Store.SettingsSnapshot()
 	requested := strings.TrimSpace(asStr(body["model"]))
 
