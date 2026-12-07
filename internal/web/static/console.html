@@ -498,28 +498,62 @@ function statCell(k, v, sub, hot){
 }
 
 function viewOverview(){
-  const s = state.stats || {}, m = s.metrics || {};
-  const uls = m.upstream_429 || 0;
-  const total = Number(m.requests_total)||0;
-  const okPct = total ? Math.round((Number(m.requests_ok)||0)/total*100)+"%" : "—";
-  const online = (s.accounts||[]).filter(a=>a.enabled).length;
-  const banner = uls === 0
-    ? `<div class="banner good">上游 429 次数为 0 —— 限流排队生效，客户端没有被限流过。</div>`
-    : `<div class="banner warn">上游已返回 ${uls} 次 429。系统只下调该账号该池的节拍，客户端请求排队而非报错。</div>`;
-  const accRows = (s.accounts||[]).map(a=>{
-    const buckets = a.buckets||{};
-    const active = POOLS.filter(p=>buckets[p] && buckets[p].rpm>0);
-    const bars = active.map(p=>{
-      const b = buckets[p]||{};
-      const load = Math.min(100, Math.round((b.waiting? (b.projected_wait_ms/1000)*100/6 : 0)));
+  return `
+  ${pageHead("运行总览","429 留在网关内：链路、节拍、账号负载一屏可见。",`<span class="pill info">运行中</span>`)}
+  ${ovBannerHTML(state.stats)}
+  ${ovStatbandHTML(state.stats)}
+  ${liveSection()}
+  ${ovAccCardHTML(state.stats)}`;
+}
+
+/* 下面三块会随「每 5 秒拉一次 /api/stats」原地刷新（见 refreshOverviewStats），
+   与每秒喂图表的 liveTick 解耦——图表是 canvas 滚动，这里只是 HTML 数值。 */
+function ovBannerHTML(s){
+  const m=(s||{}).metrics||{}, uls=m.upstream_429||0;
+  return uls===0
+    ? '<div class="banner good" id="ovBanner">上游 429 次数为 0 —— 限流排队生效，客户端没有被限流过。</div>'
+    : `<div class="banner warn" id="ovBanner">上游已返回 ${uls} 次 429。系统只下调该账号该池的节拍，客户端请求排队而非报错。</div>`;
+}
+function ovStatbandHTML(s){
+  const m=(s||{}).metrics||{};
+  const total=Number(m.requests_total)||0;
+  const okPct=total?Math.round((Number(m.requests_ok)||0)/total*100)+"%":"—";
+  const online=(s.accounts||[]).filter(a=>a.enabled).length;
+  const uls=m.upstream_429||0;
+  return `<div class="statband" id="ovStatband">
+    ${statCell("请求总数", num(m.requests_total), `成功 ${num(m.requests_ok)}`)}
+    ${statCell("成功率", okPct, `错误 ${num(m.requests_error)}`)}
+    ${statCell("上游 429", num(uls), `排队过 ${num(m.queued_total)} 次`, uls>0)}
+    ${statCell("平均等待", num(s.avg_wait_ms)+"<small>ms</small>", `排队超时 ${num(m.queue_timeout)}`)}
+    ${statCell("粘性溢出", num(m.spillovers), `熔断 ${num(m.breaker_opened)} · 复活 ${num(m.breaker_revived)}`)}
+    ${statCell("账号 · 密钥", `${num((s.accounts||[]).length)} / ${num(s.keys)}`, `启用 ${online} 个`)}
+  </div>`;
+}
+function ovAccCardHTML(s){
+  return `<div class="card" id="ovAccCard">
+    <h2>账号负载</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>账号</th><th>状态</th><th>各池节拍与已声明模型</th><th>累计</th></tr></thead>
+      <tbody id="ovAccTbody">${ovAccRows(s)}</tbody>
+    </table></div>
+  </div>`;
+}
+// 账号负载表的数据行（与卡片外壳分离，便于 5s 刷新只换 tbody、不重置滚动）
+function ovAccRows(s){
+  const accRows=(s.accounts||[]).map(a=>{
+    const buckets=a.buckets||{};
+    const active=POOLS.filter(p=>buckets[p]&&buckets[p].rpm>0);
+    const bars=active.map(p=>{
+      const b=buckets[p]||{};
+      const load=Math.min(100, Math.round((b.waiting? (b.projected_wait_ms/1000)*100/6 : 0)));
       return `<div style="margin-bottom:3px">
         <span class="pill ${b.factor<1?"warn":""}">${esc(p)} · ${b.rpm} RPM</span>
         <span class="muted" style="font-size:11px">排队 ${b.waiting} 人 · 预计 ${Math.round((b.projected_wait_ms||0)/100)/10}s · 校准 ${b.factor}</span>
         <div class="bar"><i style="width:${load}%"></i></div>
       </div>`;
     }).join("");
-    const declared = MODALITIES.map(mod=>{
-      const list = [];
+    const declared=MODALITIES.map(mod=>{
+      const list=[];
       active.forEach(p=>{ (buckets[p]?.declared||[]).forEach(x=>{ if(!list.includes(x)) list.push(x); }); });
       return list.length? `<div class="muted" style="font-size:11px">${esc(mod)}: <span class="mono">${esc(list.join(", "))}</span></div>`:"";
     }).join("");
@@ -533,25 +567,28 @@ function viewOverview(){
       <td class="mono">${num(a.stats?.requests)} / 错误 ${num(a.stats?.errors)} / 限流 ${num(a.stats?.rate_limited)}</td>
     </tr>`;
   }).join("");
-  return `
-  ${pageHead("运行总览","429 留在网关内：链路、节拍、账号负载一屏可见。",`<span class="pill info">运行中</span>`)}
-  ${banner}
-  <div class="statband">
-    ${statCell("请求总数", num(m.requests_total), `成功 ${num(m.requests_ok)}`)}
-    ${statCell("成功率", okPct, `错误 ${num(m.requests_error)}`)}
-    ${statCell("上游 429", num(uls), `排队过 ${num(m.queued_total)} 次`, uls>0)}
-    ${statCell("平均等待", num(s.avg_wait_ms)+"<small>ms</small>", `排队超时 ${num(m.queue_timeout)}`)}
-    ${statCell("粘性溢出", num(m.spillovers), `熔断 ${num(m.breaker_opened)} · 复活 ${num(m.breaker_revived)}`)}
-    ${statCell("账号 · 密钥", `${num((s.accounts||[]).length)} / ${num(s.keys)}`, `启用 ${online} 个`)}
-  </div>
-  ${liveSection()}
-  <div class="card">
-    <h2>账号负载</h2>
-    <div class="scroll"><table>
-      <thead><tr><th>账号</th><th>状态</th><th>各池节拍与已声明模型</th><th>累计</th></tr></thead>
-      <tbody>${accRows||'<tr><td colspan="4" class="muted">还没有账号，请到「账号池」添加</td></tr>'}</tbody>
-    </table></div>
-  </div>`;
+  return accRows||'<tr><td colspan="4" class="muted">还没有账号，请到「账号池」添加</td></tr>';
+}
+
+// 每 5s 拉一次 /api/stats，原地刷新 429 banner / 指标带 / 账号负载表。
+// 只碰这三块的 HTML，不重建 liveSection 的 canvas，图表滚动不中断。
+// 账号负载表只换 tbody（保留 .scroll 容器与滚动位置）。
+async function refreshOverviewStats(){
+  if(state.tab!=="overview"||document.visibilityState!=="visible") return;
+  try{
+    const st=await api("/api/stats");
+    if(state.stats?.queue) st.queue=state.stats.queue; // 保留 refresh() 写入的队列明细
+    state.stats=st;
+    const setOuter=(id,fn)=>{ const cur=document.getElementById(id); if(cur) cur.outerHTML=fn(st); };
+    setOuter("ovBanner", ovBannerHTML);
+    setOuter("ovStatband", ovStatbandHTML);
+    const tb=document.getElementById("ovAccTbody"); if(tb) tb.innerHTML=ovAccRows(st);
+    // 顺带更新顶栏 subline（账号数 / 请求 / 429 / 排队 / 运行时长）
+    const m=st.metrics||{};
+    const sl=document.getElementById("subline");
+    if(sl) sl.textContent =
+      `账号 ${(st.accounts||[]).length} · 请求 ${num(m.requests_total)} · 上游 429 ${num(m.upstream_429)} · 排队 ${num(m.queued_total)} · 运行 ${m.uptime_sec||0}s`;
+  }catch(e){ /* 静默，下一次再试 */ }
 }
 
 /* ---------------- 账号池 ---------------- */
@@ -1853,7 +1890,10 @@ async function liveTick(){
 function startLiveTimer(){
   if(LIVE.timer) return;
   LIVE.timer = setInterval(liveTick, 1000);
-  document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="visible") liveTick(); });
+  // KPI 带 / 429 banner / 账号负载表 每 5s 原地刷新一次（读 /api/stats），
+  // 与每秒喂图表的 liveTick 解耦——只重渲这三块的 HTML，不碰 canvas。
+  LIVE.statsTimer = setInterval(refreshOverviewStats, 5000);
+  document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="visible"){ liveTick(); refreshOverviewStats(); } });
   window.addEventListener("resize", ()=>{ if(state.tab==="overview"){ drawLive(); chainDraw(0); } });
   // 直方图缓动：两次采样之间用 rAF 让条形连续滑动（只在总览页且页面可见时绘制，
   // barMoving 为 false 即已收敛，空转即可）。
