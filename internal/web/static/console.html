@@ -2004,8 +2004,13 @@ function bindAboutEvents(){
       + ` · 账号 ${(s.accounts||[]).length} 个`;
   };
 
-  const paint = (s, err)=>{
-    const cur = s.current_version || "—";
+  const paint = (raw, err)=>{
+    // /api/update/check 返回平铺的 CheckResult；/api/update/status 把结果嵌在 last_check。
+    // 统一归一化成 status 的形状——否则「检查更新」点了，平铺结果里没有 last_check，
+    // KPI / 提示框读不到值，只能再点顶栏「刷新」（走 status）才显示。
+    const s = (raw && raw.last_check) ? raw
+          : Object.assign({}, raw||{}, { last_check: (raw||{}) });
+    const cur = s.current_version || s.last_check?.current_version || "—";
     const last = s.last_check || {};
     const avail = !!last.is_update_available;
     kpi.innerHTML = `
