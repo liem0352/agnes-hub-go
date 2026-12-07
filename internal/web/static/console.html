@@ -1442,16 +1442,29 @@ function chainGeom(w,h){
     nodes.push({ x:dotX, y, r:6, acc:accs[i], cell:{x0:colX, w:cellW} });
   }
 
-  // 连线：密钥 → 网关
+  // 账号网格 Y 范围：把网关两侧的连线沿边缘「按纵向位置铺开」，
+  // 让顶部账号的线从网关上部出、底部账号从下部出，水平出入不越顶、不叠成一束。
+  const gridYMin = nodes.length? Math.min.apply(null, nodes.map(n=>n.y)) : gw.y;
+  const gridYMax = nodes.length? Math.max.apply(null, nodes.map(n=>n.y)) : gw.y;
+  const gwTop = gw.y - gw.h/2, gwBot = gw.y + gw.h/2;
+  const srcYFor = (ny) => (gridYMax>gridYMin)
+    ? gwTop + ((ny-gridYMin)/(gridYMax-gridYMin))*(gwBot-gwTop) : gw.y;
+
+  // 连线：密钥 → 网关（左缘按密钥纵向铺开）
+  const kTop = cliNodes.length? Math.min.apply(null, cliNodes.map(n=>n.y)) : gw.y;
+  const kBot = cliNodes.length? Math.max.apply(null, cliNodes.map(n=>n.y)) : gw.y;
   const cliPaths = cliNodes.map(nd=>{
-    const a=[nd.x+nd.w/2, nd.y], b=[gw.x-gw.w/2-1, gw.y];
-    const pts = chainCurve(a,b,[a[0]+(b[0]-a[0])*0.6,a[1]],[b[0]-(b[0]-a[0])*0.2,b[1]],20);
+    const t = (kBot>kTop)? (nd.y-kTop)/(kBot-kTop) : 0.5;
+    const srcY = gwTop + t*(gwBot-gwTop);
+    const a=[nd.x+nd.w/2, nd.y], b=[gw.x-gw.w/2-1, srcY];
+    const pts = chainCurve(a,b,[a[0]+(b[0]-a[0])*0.5,a[1]],[b[0]-(b[0]-a[0])*0.5,b[1]],18);
     return { pts, len:chainLen(pts), node:nd };
   });
-  // 连线：网关 → 每个账号
+  // 连线：网关 → 每个账号（右缘按账号纵向铺开 + 对称控制点，水平出入不越顶）
   const paths = nodes.map(nd=>{
-    const a=[gw.x+gw.w/2, gw.y], b=[nd.x-nd.r-2, nd.y];
-    const pts = chainCurve(a,b,[a[0]+(b[0]-a[0])*0.5,a[1]],[b[0]-(b[0]-a[0])*0.15,b[1]],16);
+    const srcY = srcYFor(nd.y);
+    const a=[gw.x+gw.w/2, srcY], b=[nd.x-nd.r-2, nd.y];
+    const pts = chainCurve(a,b,[a[0]+(b[0]-a[0])*0.5,a[1]],[b[0]-(b[0]-a[0])*0.5,b[1]],16);
     return { pts, len:chainLen(pts), node:nd };
   });
   return { w, h, cliNodes, cliPaths, gw, nodes, paths, narrow, active, cols };
@@ -1541,22 +1554,21 @@ function chainDraw(dt){
       ctx.beginPath(); ctx.arc(tx,nd.y,nd.r+5,0,Math.PI*2);
       ctx.fillStyle="rgba(37,99,235,.16)"; ctx.fill();
     }
-    // 色点
+    // 色点：在途实心醒目、冷却/停用灰、空闲淡退（保留专属色作稳定识别码，但降透明度让焦点落在在途号上）
     ctx.beginPath(); ctx.arc(tx,nd.y,nd.r,0,Math.PI*2);
     ctx.fillStyle = dead? "#D6D3D1" : (a.color||c.blue);
-    ctx.globalAlpha = dead? .9 : .95; ctx.fill(); ctx.globalAlpha=1;
+    ctx.globalAlpha = dead? .55 : (hot? .95 : .42); ctx.fill(); ctx.globalAlpha=1;
     ctx.strokeStyle = hot? c.blue : "rgba(0,0,0,.08)"; ctx.lineWidth= hot?2:1; ctx.stroke();
-    // 名字（全名，不截断）
+    // 名字（全名，不截断；空闲时淡灰退后，在途时墨色跳出来）
     ctx.textAlign="left"; ctx.textBaseline="middle";
-    ctx.fillStyle = dead? c.faint : c.ink;
+    ctx.fillStyle = dead? c.faint : (hot? c.ink : "rgba(0,0,0,.42)");
     ctx.font=(G.narrow?"500 9px ":"500 10px ")+FONT;
     ctx.fillText((a.name||"—"), nameX, nd.y-(G.narrow?0:4));
-    // 状态（窄屏省略，空间不够）
-    if(!G.narrow){
+    // 状态字样只给「在途 / 冷却停用」写，空闲不写（避免 20 个号糊成一墙字）
+    if(!G.narrow && (hot||dead)){
       ctx.font="9px "+FONT; ctx.textBaseline="middle";
       if(dead){ ctx.fillStyle=c.faint; ctx.fillText("冷却/停用", nameX, nd.y+6); }
-      else if(hot){ ctx.fillStyle=c.blue; ctx.fillText(a.inflight+" 在途", nameX, nd.y+6); }
-      else { ctx.fillStyle="rgba(0,0,0,.28)"; ctx.fillText("空闲", nameX, nd.y+6); }
+      else { ctx.fillStyle=c.blue; ctx.fillText(a.inflight+" 在途", nameX, nd.y+6); }
     }
   });
 
